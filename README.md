@@ -5,7 +5,7 @@
 **Schlankes, sicheres Hosting-Panel für Debian & Ubuntu – inspiriert von Plesk, ohne Ballast.**
 
 [![CI](https://img.shields.io/github/actions/workflow/status/jbkunama1/hAI.SERV/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white)](https://github.com/jbkunama1/hAI.SERV/actions/workflows/ci.yml)
-![Status](https://img.shields.io/badge/status-sprint%202-orange?style=for-the-badge)
+![Status](https://img.shields.io/badge/status-sprint%203-orange?style=for-the-badge)
 ![Debian](https://img.shields.io/badge/Debian-12%20%7C%2013-A81D33?style=for-the-badge&logo=debian&logoColor=white)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04%20LTS-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)
 ![Go](https://img.shields.io/badge/Backend-Go-00ADD8?style=for-the-badge&logo=go&logoColor=white)
@@ -74,13 +74,31 @@ sudo hserv setup --non-interactive --hostname server.example.de --email admin@ex
   --admin daniel --password-file /root/pw.txt --components web,mail,mariadb --dns extern
 ```
 
+## 🔐 Anmeldung am Panel
+
+1. `https://<hostname>:8443` öffnen (bis zum SSL-Sprint mit selbstsigniertem Zertifikat).
+2. Benutzername und Passwort aus `hserv setup` eingeben.
+3. Beim ersten Login die Zwei-Faktor-Anmeldung mit einer Authenticator-App einrichten.
+4. Ab dann: Passwort + 6-stelliger Code.
+
+| Schutz | Umsetzung |
+|---|---|
+| 🔑 Passwort | Argon2id, gleiche Antwortzeit auch bei unbekannten Benutzern |
+| 📱 2FA | TOTP (RFC 6238), Pflicht, jeder Code nur einmal gültig |
+| 🚫 Fehlversuche | 5 Fehler je IP oder Benutzer → 15 Minuten Sperre |
+| 🍪 Sitzung | `__Host-`Cookie, Secure, HttpOnly, SameSite=Strict, 30 Min. Leerlauf, max. 12 h |
+| 🛡️ Formulare | CSRF-Token und Origin-Prüfung |
+| 🔒 TLS | nur HTTPS, mind. TLS 1.2, HSTS, strenge CSP |
+
+Handy verloren? `sudo hserv admin reset-2fa` setzt die Zwei-Faktor-Anmeldung zurück.
+
 ## 🗺️ Roadmap
 
 | Phase | Inhalt | Status |
 |---|---|---|
 | 0 | Analyse Plesk, Architektur, Plan | ✅ |
 | 1 | CI, Go-Grundgerüst, root-Agent mit Unix-Socket | ✅ |
-| 2 | Installer ✅, Setup-Assistent ✅, Login + 2FA, TLS | 🚧 |
+| 2 | Installer, Setup-Assistent, Login + 2FA, TLS | ✅ |
 | 3 | Domains & Subdomains (nginx, PHP-FPM, Systemnutzer) | ⏳ |
 | 4 | SSL mit Let's Encrypt | ⏳ |
 | 5 | Datenbanken | ⏳ |
