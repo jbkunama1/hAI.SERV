@@ -32,6 +32,7 @@ type Admin struct {
 	Username     string `json:"username"`
 	PasswordHash string `json:"password_hash"`
 	TOTPEnrolled bool   `json:"totp_enrolled"`
+	TOTPSecret   string `json:"totp_secret,omitempty"`
 }
 
 // WriteJSON schreibt v atomar mit den angegebenen Rechten.

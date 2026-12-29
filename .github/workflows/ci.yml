@@ -106,7 +106,29 @@ jobs:
             if grep -q ein-sehr-langes-passwort /etc/hserv/admin.json; then echo "FEHLER: Klartext"; exit 1; fi
             grep -qF "\$argon2id\$v=19\$" /etc/hserv/admin.json
             su -s /bin/sh hserv -c "hserv status"
+            test "$(stat -c %a:%U:%G /etc/hserv/tls/panel.key)" = 640:root:hserv
+            su -s /bin/sh hserv -c "hserv serve -listen 127.0.0.1:8443" &
+            for i in $(seq 1 25); do curl -fsk https://127.0.0.1:8443/healthz >/dev/null 2>&1 && break; sleep 0.2; done
+            curl -fsk https://127.0.0.1:8443/healthz | grep -qF "\"agent\":\"ok\""
+            test "$(curl -sk -o /dev/null -w "%{http_code}" https://127.0.0.1:8443/login)" = 200
+            test "$(curl -sk -o /dev/null -w "%{http_code}" https://127.0.0.1:8443/)" = 303
+            if curl -fs http://127.0.0.1:8443/login >/dev/null 2>&1; then echo "FEHLER: Panel ohne TLS"; exit 1; fi
+            curl -sk -D - -o /dev/null https://127.0.0.1:8443/login | grep -qi "strict-transport-security"
+            hserv admin reset-2fa
             if hserv setup --non-interactive 2>/dev/null; then echo "FEHLER: zweites Setup ohne --force"; exit 1; fi
             if su -s /bin/sh nobody -c "hserv status" 2>/dev/null; then echo "FEHLER: nobody darf nicht"; exit 1; fi
             echo "✅ Integration ok"
+          '
+
+  release-install:
+    name: Installation aus dem neuesten Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: curl | bash wie beim Nutzer
+        run: |
+          docker run --rm -v "$PWD:/src:ro" debian:12 bash -euc '
+            apt-get update -q >/dev/null && apt-get install -y -q curl ca-certificates >/dev/null
+            curl -fsSL https://raw.githubusercontent.com/jbkunama1/hAI.SERV/main/install.sh | bash
+            hserv version
           '

@@ -72,11 +72,8 @@ func TestForeignUIDRejected(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go s.Serve(ctx, l)
-	res, err := Call(ctx, sock, protocol.Request{Action: "ping"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.OK {
+	// Der Agent darf die Verbindung sofort schließen (Fehler) oder ablehnen (!OK).
+	if res, err := Call(ctx, sock, protocol.Request{Action: "ping"}); err == nil && res.OK {
 		t.Fatal("nicht erlaubter Benutzer bekam Antwort")
 	}
 }

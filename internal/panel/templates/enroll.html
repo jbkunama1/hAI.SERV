@@ -1,0 +1,13 @@
+{{template "top" .}}
+<ol class="steps">
+  <li>Öffne eine Authenticator-App (z. B. Aegis, 2FAS, Google oder Microsoft Authenticator).</li>
+  <li>Füge ein neues Konto hinzu und gib diesen Schlüssel ein:<br><code class="secret">{{index .Data "Secret"}}</code></li>
+  <li>Oder kopiere die Einrichtungsadresse:<br><code class="uri">{{index .Data "URI"}}</code></li>
+  <li>Gib zur Bestätigung den 6-stelligen Code aus der App ein.</li>
+</ol>
+<form method="post" action="/2fa/setup">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>Code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus></label>
+  <button type="submit">Einrichten und anmelden</button>
+</form>
+{{template "bottom" .}}

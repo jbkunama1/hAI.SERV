@@ -6,7 +6,7 @@ Wants=hserv-agent.service
 [Service]
 User=hserv
 Group=hserv
-ExecStart=/usr/local/bin/hserv serve -listen 127.0.0.1:8442 -socket /run/hserv/agent.sock
+ExecStart=/usr/local/bin/hserv serve -listen :8443
 Restart=on-failure
 NoNewPrivileges=yes
 ProtectSystem=strict

@@ -1,13 +1,13 @@
 // hserv ist Panel und Kommandozeile von hAI.SERV (läuft ohne root).
 //
-//	hserv serve  [-listen ADRESSE] [-socket PFAD]   Panel-Grundgerüst mit /healthz
-//	hserv status [-socket PFAD]                     Agent prüfen
-//	hserv setup  [--non-interactive ...]          Einrichtungsassistent (root)
+//	hserv serve  [-listen ADRESSE] [-config-dir PFAD]   Panel mit TLS, Login und 2FA
+//	hserv setup  [--non-interactive ...]                 Einrichtungsassistent (root)
+//	hserv status                                         Agent prüfen
+//	hserv admin reset-2fa                                Zwei-Faktor-Anmeldung zurücksetzen (root)
 package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -18,8 +18,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jbkunama1/hAI.SERV/internal/admin"
 	"github.com/jbkunama1/hAI.SERV/internal/agent"
+	"github.com/jbkunama1/hAI.SERV/internal/config"
+	"github.com/jbkunama1/hAI.SERV/internal/panel"
 	"github.com/jbkunama1/hAI.SERV/internal/protocol"
+	"github.com/jbkunama1/hAI.SERV/internal/tlsutil"
 	"github.com/jbkunama1/hAI.SERV/internal/version"
 )
 
@@ -32,10 +36,12 @@ func main() {
 	switch os.Args[1] {
 	case "serve":
 		serve(os.Args[2:])
-	case "status":
-		status(os.Args[2:])
 	case "setup":
 		runSetup(os.Args[2:])
+	case "status":
+		status(os.Args[2:])
+	case "admin":
+		adminCmd(os.Args[2:])
 	case "version":
 		fmt.Println(version.Version)
 	default:
@@ -44,48 +50,58 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "Aufruf: hserv serve|setup|status|version [Optionen]")
+	fmt.Fprintln(os.Stderr, "Aufruf: hserv serve|setup|status|admin|version [Optionen]")
 	os.Exit(2)
 }
 
-// Handler liefert die HTTP-Routen des Panels.
-func Handler(socket string) http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-		defer cancel()
+func agentPing(socket string) func(context.Context) (map[string]string, error) {
+	return func(ctx context.Context) (map[string]string, error) {
 		res, err := agent.Call(ctx, socket, protocol.Request{Action: "ping"})
-		out := map[string]any{"panel": "ok", "version": version.Version, "agent": "nicht erreichbar"}
-		code := http.StatusServiceUnavailable
-		if err == nil && res.OK {
-			out["agent"], out["instance_id"], code = "ok", res.Result["instance_id"], http.StatusOK
+		if err != nil {
+			return nil, err
 		}
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(code)
-		_ = json.NewEncoder(w).Encode(out)
-	})
-	return securityHeaders(mux)
-}
-
-func securityHeaders(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "DENY")
-		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Content-Security-Policy", "default-src 'self'")
-		next.ServeHTTP(w, r)
-	})
+		if !res.OK {
+			return nil, errors.New(res.Error)
+		}
+		return res.Result, nil
+	}
 }
 
 func serve(args []string) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
-	listen := fs.String("listen", "127.0.0.1:8442", "Adresse des Panels (TLS folgt in Sprint 2)")
+	listen := fs.String("listen", ":8443", "Adresse des Panels (HTTPS)")
 	socket := fs.String("socket", defaultSocket, "Socket des Agenten")
+	cdir := fs.String("config-dir", config.Dir, "Konfigurationsverzeichnis")
 	_ = fs.Parse(args)
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
-	srv := &http.Server{Addr: *listen, Handler: Handler(*socket),
-		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second,
+
+	var cfg config.Config
+	if err := config.ReadJSON(*cdir+"/hserv.json", &cfg); err != nil {
+		log.Error("Konfiguration fehlt – zuerst 'sudo hserv setup' ausführen", "err", err)
+		os.Exit(1)
+	}
+	tlsCfg, err := tlsutil.ServerConfig(*cdir+"/tls/panel.crt", *cdir+"/tls/panel.key")
+	if err != nil {
+		log.Error("TLS-Zertifikat", "err", err)
+		os.Exit(1)
+	}
+	p := panel.New(panel.Server{
+		Config: cfg, AdminPath: *cdir + "/admin.json", Log: log,
+		AgentStatus: agentPing(*socket),
+		Enroll: func(ctx context.Context, user, secret, code string) error {
+			res, err := agent.Call(ctx, *socket, protocol.Request{Action: "admin.totp_enroll",
+				Params: map[string]string{"username": user, "secret": secret, "code": code}})
+			if err != nil {
+				return err
+			}
+			if !res.OK {
+				return errors.New(res.Error)
+			}
+			return nil
+		},
+	})
+	srv := &http.Server{Addr: *listen, Handler: p.Handler(), TLSConfig: tlsCfg,
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second,
 		IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 16}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -95,8 +111,8 @@ func serve(args []string) {
 		defer cancel()
 		_ = srv.Shutdown(c)
 	}()
-	log.Info("hserv gestartet", "version", version.Version, "listen", *listen)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	log.Info("hserv gestartet", "version", version.Version, "listen", *listen, "hostname", cfg.Hostname)
+	if err := srv.ListenAndServeTLS("", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Error("Panel", "err", err)
 		os.Exit(1)
 	}
@@ -106,10 +122,27 @@ func status(args []string) {
 	fs := flag.NewFlagSet("status", flag.ExitOnError)
 	socket := fs.String("socket", defaultSocket, "Socket des Agenten")
 	_ = fs.Parse(args)
-	res, err := agent.Call(context.Background(), *socket, protocol.Request{Action: "ping"})
-	if err != nil || !res.OK {
-		fmt.Fprintln(os.Stderr, "Agent: nicht erreichbar", err, res.Error)
+	res, err := agentPing(*socket)(context.Background())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Agent: nicht erreichbar –", err)
 		os.Exit(1)
 	}
-	fmt.Printf("Panel %s · Agent %s · Instanz %s\n", version.Version, res.Result["version"], res.Result["instance_id"])
+	fmt.Printf("Panel %s · Agent %s · Instanz %s\n", version.Version, res["version"], res["instance_id"])
+}
+
+func adminCmd(args []string) {
+	if len(args) < 1 || args[0] != "reset-2fa" {
+		fmt.Fprintln(os.Stderr, "Aufruf: hserv admin reset-2fa [-config-dir PFAD]")
+		os.Exit(2)
+	}
+	fs := flag.NewFlagSet("reset-2fa", flag.ExitOnError)
+	cdir := fs.String("config-dir", config.Dir, "Konfigurationsverzeichnis")
+	_ = fs.Parse(args[1:])
+	if os.Geteuid() != 0 {
+		fail("nur als root möglich")
+	}
+	if err := admin.ResetTOTP(*cdir + "/admin.json"); err != nil {
+		fail(err.Error())
+	}
+	fmt.Println("✓ Zwei-Faktor-Anmeldung zurückgesetzt. Beim nächsten Login wird sie neu eingerichtet.")
 }

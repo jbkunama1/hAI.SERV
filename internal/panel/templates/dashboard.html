@@ -1,0 +1,16 @@
+{{template "top" .}}
+{{$c := index .Data "Config"}}
+<p>Willkommen, <strong>{{index .Data "User"}}</strong>.</p>
+<div class="grid">
+  <div class="tile"><span>🖥️ Server</span><strong>{{$c.Hostname}}</strong></div>
+  <div class="tile"><span>🛠️ Agent</span><strong>{{if index .Data "AgentOK"}}✅ {{index .Data "AgentVersion"}}{{else}}❌ nicht erreichbar{{end}}</strong></div>
+  <div class="tile"><span>📦 Komponenten</span><strong>{{range $i, $x := $c.Components}}{{if $i}}, {{end}}{{$x}}{{end}}</strong></div>
+  <div class="tile"><span>🌐 DNS</span><strong>{{$c.DNSMode}}</strong></div>
+  <div class="tile wide"><span>🆔 Instanz</span><strong class="mono">{{$c.InstanceID}}</strong></div>
+</div>
+<p class="hint">Domains, Mail, SSL und Datenbanken folgen in den nächsten Sprints.</p>
+<form method="post" action="/logout">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <button type="submit" class="secondary">Abmelden</button>
+</form>
+{{template "bottom" .}}

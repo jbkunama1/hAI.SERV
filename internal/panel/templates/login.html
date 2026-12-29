@@ -1,0 +1,7 @@
+{{template "top" .}}
+<form method="post" action="/login" autocomplete="on">
+  <label>Benutzername<input name="username" autocomplete="username" required autofocus maxlength="32"></label>
+  <label>Passwort<input name="password" type="password" autocomplete="current-password" required maxlength="1024"></label>
+  <button type="submit">Weiter</button>
+</form>
+{{template "bottom" .}}

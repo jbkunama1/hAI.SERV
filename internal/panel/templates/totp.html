@@ -1,0 +1,8 @@
+{{template "top" .}}
+<p>Gib den 6-stelligen Code aus deiner Authenticator-App ein.</p>
+<form method="post" action="/2fa">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>Code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus></label>
+  <button type="submit">Anmelden</button>
+</form>
+{{template "bottom" .}}

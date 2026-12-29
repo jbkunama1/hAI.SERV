@@ -15,7 +15,9 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
+	"github.com/jbkunama1/hAI.SERV/internal/admin"
 	"github.com/jbkunama1/hAI.SERV/internal/agent"
 	"github.com/jbkunama1/hAI.SERV/internal/instance"
 	"github.com/jbkunama1/hAI.SERV/internal/packages"
@@ -50,6 +52,7 @@ func serve(args []string) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	socket := fs.String("socket", defaultSocket, "Pfad des Unix-Sockets")
 	allow := fs.String("allow-uid", "", "zusätzlich erlaubte Benutzer-IDs, kommagetrennt")
+	adminFile := fs.String("admin-file", "/etc/hserv/admin.json", "Datei mit dem Admin-Konto")
 	allowUser := fs.String("allow-user", "", "zusätzlich erlaubter Benutzername, z. B. hserv")
 	idFile := fs.String("instance-file", "/var/lib/hserv/instance_id", "Datei mit der instance_id")
 	_ = fs.Parse(args)
@@ -82,6 +85,12 @@ func serve(args []string) {
 		os.Exit(1)
 	}
 	s := agent.New(*socket, id, uids, log)
+	s.MustRegister("admin.totp_enroll", func(_ context.Context, p map[string]string) (map[string]string, error) {
+		if err := admin.EnrollTOTP(*adminFile, p["username"], p["secret"], p["code"], time.Now()); err != nil {
+			return nil, err
+		}
+		return map[string]string{"enrolled": "true"}, nil
+	})
 	s.MustRegisterRoot("packages.install", func(ctx context.Context, p map[string]string) (map[string]string, error) {
 		comps, err := packages.Parse(p["components"])
 		if err != nil {

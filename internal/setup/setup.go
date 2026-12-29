@@ -20,6 +20,7 @@ import (
 	"github.com/jbkunama1/hAI.SERV/internal/config"
 	"github.com/jbkunama1/hAI.SERV/internal/packages"
 	"github.com/jbkunama1/hAI.SERV/internal/protocol"
+	"github.com/jbkunama1/hAI.SERV/internal/tlsutil"
 	"github.com/jbkunama1/hAI.SERV/internal/validate"
 )
 
@@ -259,6 +260,21 @@ func Apply(ctx context.Context, a Answers, o Options) error {
 				return fmt.Errorf("chown %s: %w", p, err)
 			}
 		}
+	}
+	gid := -1
+	if g, err := user.LookupGroup(o.Group); err == nil {
+		gid, _ = strconv.Atoi(g.Gid)
+	}
+	if os.Geteuid() != 0 {
+		gid = -1
+	}
+	if created, err := tlsutil.EnsureSelfSigned(o.ConfigDir+"/tls/panel.crt", o.ConfigDir+"/tls/panel.key", a.Hostname, gid); err != nil {
+		return fmt.Errorf("TLS-Zertifikat: %w", err)
+	} else if created {
+		fmt.Fprintln(o.Out, "  ✓ Selbstsigniertes Zertifikat für das Panel erzeugt (Let's Encrypt folgt)")
+	}
+	if gid >= 0 {
+		_ = os.Chown(o.ConfigDir+"/tls", 0, gid)
 	}
 	fmt.Fprintf(o.Out, "  ✓ Konfiguration in %s\n", o.ConfigDir)
 	return nil
