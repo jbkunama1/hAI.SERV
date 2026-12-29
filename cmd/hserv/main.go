@@ -2,6 +2,7 @@
 //
 //	hserv serve  [-listen ADRESSE] [-socket PFAD]   Panel-Grundgerüst mit /healthz
 //	hserv status [-socket PFAD]                     Agent prüfen
+//	hserv setup  [--non-interactive ...]          Einrichtungsassistent (root)
 package main
 
 import (
@@ -33,6 +34,8 @@ func main() {
 		serve(os.Args[2:])
 	case "status":
 		status(os.Args[2:])
+	case "setup":
+		runSetup(os.Args[2:])
 	case "version":
 		fmt.Println(version.Version)
 	default:
@@ -41,7 +44,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "Aufruf: hserv serve|status|version [Optionen]")
+	fmt.Fprintln(os.Stderr, "Aufruf: hserv serve|setup|status|version [Optionen]")
 	os.Exit(2)
 }
 

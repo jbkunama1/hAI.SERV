@@ -48,34 +48,63 @@ jobs:
           for b in hserv hserv-agent; do
             go build -trimpath -ldflags "-s -w -X github.com/jbkunama1/hAI.SERV/internal/version.Version=$V" -o dist/$b ./cmd/$b
           done
+          mkdir -p dist/systemd && cp packaging/systemd/*.service dist/systemd/
       - uses: actions/upload-artifact@v4
         with:
           name: hserv-linux-${{ matrix.goarch }}
           path: dist/
 
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck install.sh
+
   integration:
-    name: Integration ${{ matrix.image }}
+    name: Install & Setup ${{ matrix.image }}
     needs: build
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         image: ["debian:12", "debian:13", "ubuntu:24.04"]
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: hserv-linux-amd64
           path: dist
-      - name: Agent & Panel im Container testen
+      - name: install.sh und hserv setup im Container
         run: |
-          chmod +x dist/*
-          docker run --rm -v "$PWD/dist:/opt/hserv:ro" ${{ matrix.image }} sh -euc '
-            useradd -r -U hserv
-            mkdir -p /run/hserv && chgrp hserv /run/hserv && chmod 750 /run/hserv
-            /opt/hserv/hserv-agent serve -allow-uid "$(id -u hserv)" -instance-file /var/lib/hserv/instance_id &
-            for i in $(seq 1 20); do [ -S /run/hserv/agent.sock ] && break; sleep 0.2; done
+          docker run --rm -v "$PWD:/src:ro" ${{ matrix.image }} bash -euc '
+            bash /src/install.sh --local /src/dist
+            # Container ohne systemd: Agent selbst starten
+            hserv-agent serve -allow-user hserv -instance-file /var/lib/hserv/instance_id &
+            for i in $(seq 1 25); do [ -S /run/hserv/agent.sock ] && break; sleep 0.2; done
             chgrp hserv /run/hserv/agent.sock
-            /opt/hserv/hserv-agent ping
-            su -s /bin/sh hserv -c "/opt/hserv/hserv status"
-            if su -s /bin/sh nobody -c "/opt/hserv/hserv status" 2>/dev/null; then echo "FEHLER: nobody darf nicht"; exit 1; fi
-            echo "Integration ok"
+            hserv-agent ping
+
+            # Zweiter Lauf von install.sh muss funktionieren (idempotent)
+            bash /src/install.sh --local /src/dist >/dev/null
+
+            printf "ein-sehr-langes-passwort" > /tmp/pw
+            hserv setup --non-interactive --hostname server.example.de --email admin@example.de \
+              --admin daniel --password-file /tmp/pw --components web,mail,mariadb,postgresql --dns extern
+            rm /tmp/pw
+
+            echo "--- Prüfungen"
+            for b in nginx php-fpm8.2 php-fpm8.4 php-fpm8.3 postfix dovecot rspamd mariadbd nft fail2ban-server; do
+              command -v $b >/dev/null 2>&1 && echo "  ok $b"
+            done
+            command -v nginx && command -v postconf && command -v dovecot && command -v mariadb && command -v psql
+            test "$(postconf -h myhostname)" = server.example.de || test "$(cat /etc/mailname)" = server.example.de
+            test "$(stat -c %a:%U:%G /etc/hserv/admin.json)" = 640:root:hserv
+            test "$(stat -c %a:%U:%G /etc/hserv/hserv.json)" = 640:root:hserv
+            if grep -q ein-sehr-langes-passwort /etc/hserv/admin.json; then echo "FEHLER: Klartext"; exit 1; fi
+            grep -q "\$argon2id\$" /etc/hserv/admin.json
+            su -s /bin/sh hserv -c "hserv status"
+            if hserv setup --non-interactive 2>/dev/null; then echo "FEHLER: zweites Setup ohne --force"; exit 1; fi
+            if su -s /bin/sh nobody -c "hserv status" 2>/dev/null; then echo "FEHLER: nobody darf nicht"; exit 1; fi
+            echo "✅ Integration ok"
           '

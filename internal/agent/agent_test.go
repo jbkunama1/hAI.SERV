@@ -90,3 +90,16 @@ func TestDuplicateRegisterPanics(t *testing.T) {
 	s := New("x", "x", nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	s.MustRegister("ping", nil)
 }
+
+func TestRootOnlyAction(t *testing.T) {
+	s := New("x", "x", nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s.MustRegisterRoot("secret.do", func(context.Context, map[string]string) (map[string]string, error) {
+		return map[string]string{"done": "1"}, nil
+	})
+	if res := s.Dispatch(context.Background(), 1000, protocol.Request{Action: "secret.do"}); res.OK {
+		t.Fatal("Nicht-root durfte root-Aktion ausführen")
+	}
+	if res := s.Dispatch(context.Background(), 0, protocol.Request{Action: "secret.do"}); !res.OK {
+		t.Fatalf("root wurde abgelehnt: %+v", res)
+	}
+}

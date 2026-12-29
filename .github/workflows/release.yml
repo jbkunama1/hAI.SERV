@@ -1,0 +1,39 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Tests
+        run: go test ./...
+      - name: Build & Pakete
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          mkdir -p out
+          for arch in amd64 arm64; do
+            d="pkg-$arch"; mkdir -p "$d/systemd"
+            for b in hserv hserv-agent; do
+              GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w -X github.com/jbkunama1/hAI.SERV/internal/version.Version=$V" -o "$d/$b" ./cmd/$b
+            done
+            cp packaging/systemd/*.service "$d/systemd/"
+            tar -C "$d" -czf "out/hserv_${V}_linux_${arch}.tar.gz" .
+          done
+          cp install.sh out/
+          (cd out && sha256sum hserv_*.tar.gz install.sh > SHA256SUMS)
+      - name: GitHub-Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" out/* --title "hAI.SERV $GITHUB_REF_NAME" --generate-notes

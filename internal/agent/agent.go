@@ -32,12 +32,13 @@ type Server struct {
 
 	mu       sync.RWMutex
 	handlers map[string]Handler
+	rootOnly map[string]bool
 }
 
 // New legt einen Agenten mit den Grundaktionen an.
 func New(socket, instanceID string, allowed []uint32, log *slog.Logger) *Server {
 	s := &Server{SocketPath: socket, InstanceID: instanceID, AllowedUIDs: map[uint32]bool{0: true}, Log: log,
-		handlers: map[string]Handler{}}
+		handlers: map[string]Handler{}, rootOnly: map[string]bool{}}
 	for _, u := range allowed {
 		s.AllowedUIDs[u] = true
 	}
@@ -59,6 +60,17 @@ func (s *Server) MustRegister(action string, h Handler) {
 	}
 	s.handlers[action] = h
 }
+
+// MustRegisterRoot registriert eine Aktion, die nur root (uid 0) aufrufen darf.
+func (s *Server) MustRegisterRoot(action string, h Handler) {
+	s.MustRegister(action, h)
+	s.mu.Lock()
+	s.rootOnly[action] = true
+	s.mu.Unlock()
+}
+
+// ActionTimeout ist die längste erlaubte Laufzeit einer Aktion (z. B. Paketinstallation).
+const ActionTimeout = 30 * time.Minute
 
 // Listen öffnet den Socket mit Rechten 0660.
 func (s *Server) Listen() (net.Listener, error) {
@@ -96,7 +108,8 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 
 func (s *Server) handle(ctx context.Context, c *net.UnixConn) {
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
+	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+	_ = c.SetWriteDeadline(time.Now().Add(ActionTimeout))
 	uid, err := peerUID(c)
 	if err != nil || !s.AllowedUIDs[uid] {
 		s.Log.Warn("Verbindung abgelehnt", "uid", uid, "err", err)
@@ -115,12 +128,19 @@ func (s *Server) handle(ctx context.Context, c *net.UnixConn) {
 func (s *Server) Dispatch(ctx context.Context, uid uint32, req protocol.Request) protocol.Response {
 	s.mu.RLock()
 	h, ok := s.handlers[req.Action]
+	rootOnly := s.rootOnly[req.Action]
 	s.mu.RUnlock()
+	if ok && rootOnly && uid != 0 {
+		s.Log.Warn("Aktion nur für root", "uid", uid, "action", req.Action)
+		return protocol.Response{Error: "nicht erlaubt"}
+	}
 	if !validate.Action(req.Action) || !ok {
 		s.Log.Warn("unbekannte Aktion", "uid", uid, "action", req.Action)
 		return protocol.Response{Error: "unbekannte Aktion"}
 	}
-	res, err := h(ctx, req.Params)
+	actx, cancel := context.WithTimeout(ctx, ActionTimeout)
+	defer cancel()
+	res, err := h(actx, req.Params)
 	s.Log.Info("Aktion", "uid", uid, "action", req.Action, "ok", err == nil)
 	if err != nil {
 		return protocol.Response{Error: err.Error()}
@@ -136,7 +156,11 @@ func Call(ctx context.Context, socket string, req protocol.Request) (protocol.Re
 		return protocol.Response{}, err
 	}
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
+	dl, ok := ctx.Deadline()
+	if !ok {
+		dl = time.Now().Add(30 * time.Second)
+	}
+	_ = c.SetDeadline(dl)
 	if err := protocol.Write(c, req); err != nil {
 		return protocol.Response{}, err
 	}

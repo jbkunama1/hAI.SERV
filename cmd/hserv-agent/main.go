@@ -11,12 +11,14 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"os/user"
 	"strconv"
 	"strings"
 	"syscall"
 
 	"github.com/jbkunama1/hAI.SERV/internal/agent"
 	"github.com/jbkunama1/hAI.SERV/internal/instance"
+	"github.com/jbkunama1/hAI.SERV/internal/packages"
 	"github.com/jbkunama1/hAI.SERV/internal/protocol"
 	"github.com/jbkunama1/hAI.SERV/internal/version"
 )
@@ -48,6 +50,7 @@ func serve(args []string) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	socket := fs.String("socket", defaultSocket, "Pfad des Unix-Sockets")
 	allow := fs.String("allow-uid", "", "zusätzlich erlaubte Benutzer-IDs, kommagetrennt")
+	allowUser := fs.String("allow-user", "", "zusätzlich erlaubter Benutzername, z. B. hserv")
 	idFile := fs.String("instance-file", "/var/lib/hserv/instance_id", "Datei mit der instance_id")
 	_ = fs.Parse(args)
 
@@ -64,12 +67,32 @@ func serve(args []string) {
 		}
 		uids = append(uids, uint32(u))
 	}
+	if *allowUser != "" {
+		u, err := user.Lookup(*allowUser)
+		if err != nil {
+			log.Error("Benutzer nicht gefunden", "name", *allowUser)
+			os.Exit(1)
+		}
+		n, _ := strconv.ParseUint(u.Uid, 10, 32)
+		uids = append(uids, uint32(n))
+	}
 	id, err := instance.LoadOrCreate(*idFile)
 	if err != nil {
 		log.Error("instance_id", "err", err)
 		os.Exit(1)
 	}
 	s := agent.New(*socket, id, uids, log)
+	s.MustRegisterRoot("packages.install", func(ctx context.Context, p map[string]string) (map[string]string, error) {
+		comps, err := packages.Parse(p["components"])
+		if err != nil {
+			return nil, err
+		}
+		pk, err := packages.Install(ctx, packages.ExecRunner, comps, p["mailname"])
+		if err != nil {
+			return nil, err
+		}
+		return map[string]string{"packages": strings.Join(pk, " ")}, nil
+	})
 	l, err := s.Listen()
 	if err != nil {
 		log.Error("Socket", "err", err)
