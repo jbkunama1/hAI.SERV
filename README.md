@@ -5,7 +5,7 @@
 **Schlankes, sicheres Hosting-Panel für Debian & Ubuntu – inspiriert von Plesk, ohne Ballast.**
 
 [![CI](https://img.shields.io/github/actions/workflow/status/jbkunama1/hAI.SERV/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white)](https://github.com/jbkunama1/hAI.SERV/actions/workflows/ci.yml)
-![Status](https://img.shields.io/badge/status-sprint%201-orange?style=for-the-badge)
+![Status](https://img.shields.io/badge/status-sprint%202-orange?style=for-the-badge)
 ![Debian](https://img.shields.io/badge/Debian-12%20%7C%2013-A81D33?style=for-the-badge&logo=debian&logoColor=white)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04%20LTS-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)
 ![Go](https://img.shields.io/badge/Backend-Go-00ADD8?style=for-the-badge&logo=go&logoColor=white)
@@ -64,7 +64,7 @@ sudo hserv setup        # Assistent: Hostname, Admin, 2FA, Dienste wählen
 | Phase | Inhalt | Status |
 |---|---|---|
 | 0 | Analyse Plesk, Architektur, Plan | ✅ |
-| 1 | CI, Go-Grundgerüst, root-Agent mit Unix-Socket | 🚧 |
+| 1 | CI, Go-Grundgerüst, root-Agent mit Unix-Socket | ✅ |
 | 2 | Installer, Setup-Assistent, Login + 2FA | ⏳ |
 | 3 | Domains & Subdomains (nginx, PHP-FPM, Systemnutzer) | ⏳ |
 | 4 | SSL mit Let's Encrypt | ⏳ |
