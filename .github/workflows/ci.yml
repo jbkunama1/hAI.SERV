@@ -95,7 +95,7 @@ jobs:
               --admin daniel --password-file /tmp/pw --components web,mail,mariadb,postgresql --dns extern
             rm /tmp/pw
 
-            echo "--- Prüfungen"; set -x
+            echo "--- Prüfungen"
             for b in nginx php-fpm8.2 php-fpm8.4 php-fpm8.3 postfix dovecot rspamd mariadbd nft fail2ban-server; do
               command -v $b >/dev/null 2>&1 && echo "  ok $b"
             done
@@ -104,7 +104,7 @@ jobs:
             test "$(stat -c %a:%U:%G /etc/hserv/admin.json)" = 640:root:hserv
             test "$(stat -c %a:%U:%G /etc/hserv/hserv.json)" = 640:root:hserv
             if grep -q ein-sehr-langes-passwort /etc/hserv/admin.json; then echo "FEHLER: Klartext"; exit 1; fi
-            grep -q "\$argon2id\$" /etc/hserv/admin.json
+            grep -qF "\$argon2id\$v=19\$" /etc/hserv/admin.json
             su -s /bin/sh hserv -c "hserv status"
             if hserv setup --non-interactive 2>/dev/null; then echo "FEHLER: zweites Setup ohne --force"; exit 1; fi
             if su -s /bin/sh nobody -c "hserv status" 2>/dev/null; then echo "FEHLER: nobody darf nicht"; exit 1; fi
