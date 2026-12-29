@@ -1,0 +1,19 @@
+[Unit]
+Description=hAI.SERV Panel
+After=network.target hserv-agent.service
+Wants=hserv-agent.service
+
+[Service]
+User=hserv
+Group=hserv
+ExecStart=/usr/local/bin/hserv serve -listen 127.0.0.1:8442 -socket /run/hserv/agent.sock
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

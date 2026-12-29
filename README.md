@@ -4,7 +4,8 @@
 
 **Schlankes, sicheres Hosting-Panel für Debian & Ubuntu – inspiriert von Plesk, ohne Ballast.**
 
-![Status](https://img.shields.io/badge/status-planung-orange?style=for-the-badge)
+[![CI](https://img.shields.io/github/actions/workflow/status/jbkunama1/hAI.SERV/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white)](https://github.com/jbkunama1/hAI.SERV/actions/workflows/ci.yml)
+![Status](https://img.shields.io/badge/status-sprint%201-orange?style=for-the-badge)
 ![Debian](https://img.shields.io/badge/Debian-12%20%7C%2013-A81D33?style=for-the-badge&logo=debian&logoColor=white)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04%20LTS-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)
 ![Go](https://img.shields.io/badge/Backend-Go-00ADD8?style=for-the-badge&logo=go&logoColor=white)
@@ -63,16 +64,35 @@ sudo hserv setup        # Assistent: Hostname, Admin, 2FA, Dienste wählen
 | Phase | Inhalt | Status |
 |---|---|---|
 | 0 | Analyse Plesk, Architektur, Plan | ✅ |
-| 1 | Installer, Agent, Panel-Grundgerüst, Login + 2FA | ⏳ |
-| 2 | Domains & Subdomains (nginx, PHP-FPM, Systemnutzer) | ⏳ |
-| 3 | SSL mit Let's Encrypt | ⏳ |
-| 4 | Datenbanken | ⏳ |
-| 5 | Mailserver komplett | ⏳ |
-| 6 | Backups, Monitoring, Updates | ⏳ |
-| 7 | DNS-Dienst frei wählbar, eigener Nameserver | ⏳ |
-| 8 | Rollen & Sync zwischen Instanzen | 💡 |
+| 1 | CI, Go-Grundgerüst, root-Agent mit Unix-Socket | 🚧 |
+| 2 | Installer, Setup-Assistent, Login + 2FA | ⏳ |
+| 3 | Domains & Subdomains (nginx, PHP-FPM, Systemnutzer) | ⏳ |
+| 4 | SSL mit Let's Encrypt | ⏳ |
+| 5 | Datenbanken | ⏳ |
+| 6 | Mailserver komplett | ⏳ |
+| 7 | Backups, Monitoring, Updates | ⏳ |
+| 8 | DNS-Dienst frei wählbar, eigener Nameserver | ⏳ |
+| 9 | Rollen & Sync zwischen Instanzen | 💡 |
 
 ➡️ Details: [docs/PLAN.md](docs/PLAN.md)
 
 ---
 <div align="center">Made with ❤️ in Pfinztal · Teil der hAI-Familie 🦈</div>
+
+## 🧑‍💻 Entwicklung
+
+```bash
+go test -race ./...                 # Tests
+go run ./cmd/hserv-agent serve -socket /tmp/hserv.sock -instance-file /tmp/hserv-id &
+go run ./cmd/hserv-agent ping -socket /tmp/hserv.sock   # → pong
+go run ./cmd/hserv status -socket /tmp/hserv.sock
+```
+
+| Baustein | Pfad | Aufgabe |
+|---|---|---|
+| 🛠️ Agent | `cmd/hserv-agent`, `internal/agent` | root, nur registrierte Aktionen, prüft Aufrufer per `SO_PEERCRED` |
+| 🔐 Panel/CLI | `cmd/hserv` | ohne root, `/healthz`, `status` |
+| 📨 Protokoll | `internal/protocol` | JSON, max. 64 KB, unbekannte Felder verboten |
+| ✅ Validierung | `internal/validate` | Domain- und Aktionsnamen |
+| 🆔 Instanz | `internal/instance` | `instance_id` für den späteren Sync |
+| ⚙️ systemd | `packaging/systemd` | Units mit Härtung |

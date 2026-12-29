@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - name: go vet
+        run: go vet ./...
+      - name: Tests (mit Race-Detector)
+        run: go test -race -count=1 ./...
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  build:
+    name: Build ${{ matrix.goarch }}
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          V="0.1.0-${GITHUB_SHA::7}"
+          for b in hserv hserv-agent; do
+            go build -trimpath -ldflags "-s -w -X github.com/jbkunama1/hAI.SERV/internal/version.Version=$V" -o dist/$b ./cmd/$b
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hserv-linux-${{ matrix.goarch }}
+          path: dist/
+
+  integration:
+    name: Integration ${{ matrix.image }}
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: ["debian:12", "debian:13", "ubuntu:24.04"]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: hserv-linux-amd64
+          path: dist
+      - name: Agent & Panel im Container testen
+        run: |
+          chmod +x dist/*
+          docker run --rm -v "$PWD/dist:/opt/hserv:ro" ${{ matrix.image }} sh -euc '
+            useradd -r -U hserv
+            mkdir -p /run/hserv && chgrp hserv /run/hserv && chmod 750 /run/hserv
+            /opt/hserv/hserv-agent serve -allow-uid "$(id -u hserv)" -instance-file /var/lib/hserv/instance_id &
+            for i in $(seq 1 20); do [ -S /run/hserv/agent.sock ] && break; sleep 0.2; done
+            chgrp hserv /run/hserv/agent.sock
+            /opt/hserv/hserv-agent ping
+            su -s /bin/sh hserv -c "/opt/hserv/hserv status"
+            if su -s /bin/sh nobody -c "/opt/hserv/hserv status" 2>/dev/null; then echo "FEHLER: nobody darf nicht"; exit 1; fi
+            echo "Integration ok"
+          '

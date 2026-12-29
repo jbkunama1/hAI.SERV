@@ -1,0 +1,17 @@
+[Unit]
+Description=hAI.SERV Agent (privilegiert)
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/hserv-agent serve -socket /run/hserv/agent.sock -instance-file /var/lib/hserv/instance_id
+RuntimeDirectory=hserv
+RuntimeDirectoryMode=0750
+Group=hserv
+StateDirectory=hserv
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
