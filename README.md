@@ -5,7 +5,7 @@
 **Schlankes, sicheres Hosting-Panel für Debian & Ubuntu – inspiriert von Plesk, ohne Ballast.**
 
 [![CI](https://img.shields.io/github/actions/workflow/status/jbkunama1/hAI.SERV/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white)](https://github.com/jbkunama1/hAI.SERV/actions/workflows/ci.yml)
-![Status](https://img.shields.io/badge/status-sprint%203-orange?style=for-the-badge)
+![Status](https://img.shields.io/badge/status-sprint%204-orange?style=for-the-badge)
 ![Debian](https://img.shields.io/badge/Debian-12%20%7C%2013-A81D33?style=for-the-badge&logo=debian&logoColor=white)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04%20LTS-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)
 ![Go](https://img.shields.io/badge/Backend-Go-00ADD8?style=for-the-badge&logo=go&logoColor=white)
@@ -92,6 +92,26 @@ sudo hserv setup --non-interactive --hostname server.example.de --email admin@ex
 
 Handy verloren? `sudo hserv admin reset-2fa` setzt die Zwei-Faktor-Anmeldung zurück.
 
+## 🌐 Domains und Subdomains
+
+Im Panel unter **Domains** oder per Kommandozeile:
+
+```bash
+hserv domain add example.de                     # Domain (inkl. www.)
+hserv domain add blog.example.de --sub-of example.de
+hserv domain list
+hserv domain delete example.de --cascade        # mit Subdomains
+```
+
+| Baustein | Je Domain |
+|---|---|
+| 👤 Systembenutzer | eigener Benutzer `w_<domain>_<hash>`, ohne Login-Shell |
+| 📁 Verzeichnisse | `/var/www/<domain>/{htdocs,logs,tmp}`, Subdomains unter `subdomains/<name>/htdocs` |
+| 🐘 PHP-FPM | eigener Pool, läuft als Site-Benutzer, `open_basedir`, gefährliche Funktionen gesperrt |
+| 🌍 nginx | eigener Eintrag, versteckte Dateien gesperrt, Let's-Encrypt-Pfad vorbereitet |
+| ✅ Prüfung | `nginx -t` und `php-fpm -t` vor jedem Neuladen, bei Fehlern wird alles zurückgenommen |
+| 🗑️ Löschen | Bestätigung per Namenseingabe, Dateien vorher als `.tar.gz` nach `/var/lib/hserv/trash` |
+
 ## 🗺️ Roadmap
 
 | Phase | Inhalt | Status |
@@ -99,7 +119,7 @@ Handy verloren? `sudo hserv admin reset-2fa` setzt die Zwei-Faktor-Anmeldung zur
 | 0 | Analyse Plesk, Architektur, Plan | ✅ |
 | 1 | CI, Go-Grundgerüst, root-Agent mit Unix-Socket | ✅ |
 | 2 | Installer, Setup-Assistent, Login + 2FA, TLS | ✅ |
-| 3 | Domains & Subdomains (nginx, PHP-FPM, Systemnutzer) | ⏳ |
+| 3 | Domains & Subdomains (nginx, PHP-FPM, Systemnutzer) | ✅ |
 | 4 | SSL mit Let's Encrypt | ⏳ |
 | 5 | Datenbanken | ⏳ |
 | 6 | Mailserver komplett | ⏳ |

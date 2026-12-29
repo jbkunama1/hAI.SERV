@@ -86,6 +86,8 @@ Test-Umgebung: CI startet Debian-12- und Ubuntu-24.04-Container bzw. VMs für In
 
 ## 8. Entscheidungen (29.12.2026)
 
+0. Zustand der Domains liegt vorerst in `/var/lib/hserv/sites.json` (atomar geschrieben, nur der Agent schreibt). Der Umstieg auf SQLite folgt mit dem Mail-Sprint, wenn viele Datensätze dazukommen.
+
 1. DNS: In hAI.SERV frei wählbar. Umsetzung über eine gemeinsame `DNSProvider`-Schnittstelle (Zonen, Records, ACME-DNS-01).
 2. Rollen: v1.0 nur Admin. Das Datenmodell hat aber schon `owner` und Rollen, damit Kunden später ohne Umbau kommen.
 3. Sync zwischen Instanzen (später): Kopplung per mTLS, Abgleich von Domains, DNS-Zonen, Mailkonten und Zertifikaten als versioniertes Event-Log. Modi „Spiegel“ (Standby) und „Verteilt“ (jede Domain gehört genau einer Instanz). Ab Sprint 1 bekommt jede Instanz eine `instance_id`, jede Änderung landet im `audit_log`.
