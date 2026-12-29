@@ -1,0 +1,49 @@
+{{template "top" .}}
+{{if index .Data "Msg"}}<p class="ok" role="status">{{index .Data "Msg"}}</p>{{end}}
+{{$csrf := .CSRF}}
+{{with index .Data "Sites"}}
+<table class="list">
+  <thead><tr><th>Domain</th><th>PHP</th><th>Verzeichnis</th><th></th></tr></thead>
+  <tbody>
+  {{range .}}
+  <tr class="{{if .Parent}}sub{{end}}">
+    <td>{{if .Parent}}└ {{end}}<a href="http://{{.Name}}" rel="noopener noreferrer" target="_blank">{{.Name}}</a>{{if .WWW}} <small>+ www</small>{{end}}</td>
+    <td>{{.PHP}}</td>
+    <td class="mono">{{.DocRoot}}</td>
+    <td>
+      <details><summary>Löschen</summary>
+        <form method="post" action="/domains/delete" class="danger">
+          <input type="hidden" name="csrf" value="{{$csrf}}">
+          <input type="hidden" name="name" value="{{.Name}}">
+          <label>Zur Bestätigung „{{.Name}}“ eintippen<input name="confirm" autocomplete="off" required></label>
+          {{if not .Parent}}<label class="check"><input type="checkbox" name="cascade"> Subdomains mit löschen</label>{{end}}
+          <button type="submit" class="danger">Endgültig löschen</button>
+        </form>
+      </details>
+    </td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}
+<p class="hint">Noch keine Domains angelegt.</p>
+{{end}}
+
+<h2>➕ Domain anlegen</h2>
+<form method="post" action="/domains/add">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>Domainname<input name="name" placeholder="example.de" required maxlength="253" autocomplete="off"></label>
+  <label class="check"><input type="checkbox" name="www" checked> auch www.<em>domain</em> bedienen</label>
+  <button type="submit">Domain anlegen</button>
+</form>
+
+{{with index .Data "Parents"}}
+<h2>➕ Subdomain anlegen</h2>
+<form method="post" action="/domains/add">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label>Vorsatz<input name="name" placeholder="blog" required maxlength="63" autocomplete="off"></label>
+  <label>unter Domain<select name="parent">{{range .}}<option>{{.}}</option>{{end}}</select></label>
+  <button type="submit">Subdomain anlegen</button>
+</form>
+{{end}}
+{{template "bottom" .}}

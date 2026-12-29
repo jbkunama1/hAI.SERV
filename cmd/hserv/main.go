@@ -3,6 +3,7 @@
 //	hserv serve  [-listen ADRESSE] [-config-dir PFAD]   Panel mit TLS, Login und 2FA
 //	hserv setup  [--non-interactive ...]                 Einrichtungsassistent (root)
 //	hserv status                                         Agent prüfen
+//	hserv domain list|add|delete ...                     Domains und Subdomains
 //	hserv admin reset-2fa                                Zwei-Faktor-Anmeldung zurücksetzen (root)
 package main
 
@@ -23,6 +24,7 @@ import (
 	"github.com/jbkunama1/hAI.SERV/internal/config"
 	"github.com/jbkunama1/hAI.SERV/internal/panel"
 	"github.com/jbkunama1/hAI.SERV/internal/protocol"
+	"github.com/jbkunama1/hAI.SERV/internal/sites"
 	"github.com/jbkunama1/hAI.SERV/internal/tlsutil"
 	"github.com/jbkunama1/hAI.SERV/internal/version"
 )
@@ -40,6 +42,8 @@ func main() {
 		runSetup(os.Args[2:])
 	case "status":
 		status(os.Args[2:])
+	case "domain":
+		domainCmd(os.Args[2:])
 	case "admin":
 		adminCmd(os.Args[2:])
 	case "version":
@@ -50,7 +54,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "Aufruf: hserv serve|setup|status|admin|version [Optionen]")
+	fmt.Fprintln(os.Stderr, "Aufruf: hserv serve|setup|status|domain|admin|version [Optionen]")
 	os.Exit(2)
 }
 
@@ -88,6 +92,7 @@ func serve(args []string) {
 	p := panel.New(panel.Server{
 		Config: cfg, AdminPath: *cdir + "/admin.json", Log: log,
 		AgentStatus: agentPing(*socket),
+		Sites:       sites.Client{Socket: *socket},
 		Enroll: func(ctx context.Context, user, secret, code string) error {
 			res, err := agent.Call(ctx, *socket, protocol.Request{Action: "admin.totp_enroll",
 				Params: map[string]string{"username": user, "secret": secret, "code": code}})

@@ -41,8 +41,10 @@ type Server struct {
 	Enroll func(ctx context.Context, user, secret, code string) error
 	// AgentStatus fragt den Agenten ab.
 	AgentStatus func(ctx context.Context) (map[string]string, error)
-	Log         *slog.Logger
-	Now         func() time.Time
+	// Sites verwaltet Domains und Subdomains.
+	Sites Sites
+	Log   *slog.Logger
+	Now   func() time.Time
 
 	tpl      *template.Template
 	sessions *sessionStore
@@ -75,6 +77,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /2fa/setup", s.need(stageEnroll, s.enrollForm))
 	mux.HandleFunc("POST /2fa/setup", s.need(stageEnroll, s.enrollPost))
 	mux.HandleFunc("POST /logout", s.need(stageAuth, s.logout))
+	mux.HandleFunc("GET /domains", s.need(stageAuth, s.domainsGet))
+	mux.HandleFunc("POST /domains/add", s.need(stageAuth, s.domainsAdd))
+	mux.HandleFunc("POST /domains/delete", s.need(stageAuth, s.domainsDelete))
 	mux.HandleFunc("GET /{$}", s.need(stageAuth, s.dashboard))
 	mux.HandleFunc("GET /healthz", s.healthz)
 	return securityHeaders(s.checkOrigin(mux))

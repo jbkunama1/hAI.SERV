@@ -115,6 +115,32 @@ jobs:
             if curl -fs http://127.0.0.1:8443/login >/dev/null 2>&1; then echo "FEHLER: Panel ohne TLS"; exit 1; fi
             curl -sk -D - -o /dev/null https://127.0.0.1:8443/login | grep -qi "strict-transport-security"
             hserv admin reset-2fa
+
+            echo "--- Domains"
+            PHPV=$(ls /etc/php | sort -V | tail -1)
+            mkdir -p /run/php && php-fpm$PHPV -D
+            nginx
+            su -s /bin/sh hserv -c "hserv domain add example.de"
+            su -s /bin/sh hserv -c "hserv domain add blog.example.de --sub-of example.de"
+            hserv domain list
+            U=$(stat -c %U /var/www/example.de/htdocs)
+            test "$(stat -c %a:%G /var/www/example.de)" = 750:www-data
+            curl -fs -H "Host: example.de" http://127.0.0.1/ | grep -q "hAI.SERV"
+            curl -fs -H "Host: www.example.de" http://127.0.0.1/ | grep -q "example.de"
+            curl -fs -H "Host: blog.example.de" http://127.0.0.1/ | grep -q "blog.example.de"
+            printf "%s" "<?php echo \"php-ok:\" . posix_geteuid() . \":\" . var_export(@file_get_contents(\"/etc/passwd\") !== false, true);" > /var/www/example.de/htdocs/t.php
+            chown $U:www-data /var/www/example.de/htdocs/t.php
+            R=$(curl -fs -H "Host: example.de" http://127.0.0.1/t.php)
+            echo "PHP: $R"
+            test "$R" = "php-ok:$(id -u $U):false"
+            curl -s -o /dev/null -w "%{http_code}" -H "Host: example.de" http://127.0.0.1/.env | grep -q 40
+            if su -s /bin/sh hserv -c "hserv domain delete example.de" 2>/dev/null; then echo "FEHLER: ohne cascade gelöscht"; exit 1; fi
+            su -s /bin/sh hserv -c "hserv domain delete example.de --cascade"
+            test ! -e /var/www/example.de
+            test ! -e /etc/nginx/sites-enabled/hserv-example.de.conf
+            if id $U 2>/dev/null; then echo "FEHLER: Benutzer noch da"; exit 1; fi
+            ls /var/lib/hserv/trash/example.de-*.tar.gz
+            if curl -fs -H "Host: example.de" http://127.0.0.1/ | grep -q "hAI.SERV"; then echo "FEHLER: Site noch aktiv"; exit 1; fi
             if hserv setup --non-interactive 2>/dev/null; then echo "FEHLER: zweites Setup ohne --force"; exit 1; fi
             if su -s /bin/sh nobody -c "hserv status" 2>/dev/null; then echo "FEHLER: nobody darf nicht"; exit 1; fi
             echo "✅ Integration ok"

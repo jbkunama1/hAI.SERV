@@ -8,7 +8,8 @@
   <div class="tile"><span>🌐 DNS</span><strong>{{$c.DNSMode}}</strong></div>
   <div class="tile wide"><span>🆔 Instanz</span><strong class="mono">{{$c.InstanceID}}</strong></div>
 </div>
-<p class="hint">Domains, Mail, SSL und Datenbanken folgen in den nächsten Sprints.</p>
+<p><a href="/domains">🌐 Domains verwalten →</a></p>
+<p class="hint">Mail, SSL und Datenbanken folgen in den nächsten Sprints.</p>
 <form method="post" action="/logout">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <button type="submit" class="secondary">Abmelden</button>

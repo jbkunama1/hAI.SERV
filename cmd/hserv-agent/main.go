@@ -22,6 +22,7 @@ import (
 	"github.com/jbkunama1/hAI.SERV/internal/instance"
 	"github.com/jbkunama1/hAI.SERV/internal/packages"
 	"github.com/jbkunama1/hAI.SERV/internal/protocol"
+	"github.com/jbkunama1/hAI.SERV/internal/sites"
 	"github.com/jbkunama1/hAI.SERV/internal/version"
 )
 
@@ -91,6 +92,7 @@ func serve(args []string) {
 		}
 		return map[string]string{"enrolled": "true"}, nil
 	})
+	sites.Register(s, &sites.Manager{StatePath: "/var/lib/hserv/sites.json", Run: packages.ExecRunner})
 	s.MustRegisterRoot("packages.install", func(ctx context.Context, p map[string]string) (map[string]string, error) {
 		comps, err := packages.Parse(p["components"])
 		if err != nil {
