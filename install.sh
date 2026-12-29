@@ -7,7 +7,7 @@
 set -euo pipefail
 
 REPO="jbkunama1/hAI.SERV"
-VERSION="latest"
+HSERV_VERSION="latest"
 LOCAL=""
 ALLOW_UNSUPPORTED=0
 PREFIX="/usr/local/bin"
@@ -25,7 +25,7 @@ usage() {
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --version) VERSION="${2:?}"; shift 2 ;;
+    --version) HSERV_VERSION="${2:?}"; shift 2 ;;
     --local) LOCAL="${2:?}"; shift 2 ;;
     --allow-unsupported) ALLOW_UNSUPPORTED=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -69,13 +69,13 @@ if [ -n "$LOCAL" ]; then
   cp -r "$LOCAL"/. "$WORK/"
   ok "Lokale Dateien aus $LOCAL"
 else
-  if [ "$VERSION" = "latest" ]; then
-    VERSION="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -1)"
-    [ -n "$VERSION" ] || die "Keine Release-Version gefunden."
+  if [ "$HSERV_VERSION" = "latest" ]; then
+    HSERV_VERSION="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -1)"
+    [ -n "$HSERV_VERSION" ] || die "Keine Release-Version gefunden."
   fi
-  case "$VERSION" in v[0-9]*.[0-9]*.[0-9]*) ;; *) die "Ungültige Version: $VERSION" ;; esac
-  base="https://github.com/$REPO/releases/download/$VERSION"
-  file="hserv_${VERSION#v}_linux_${ARCH}.tar.gz"
+  case "$HSERV_VERSION" in v[0-9]*.[0-9]*.[0-9]*) ;; *) die "Ungültige Version: $HSERV_VERSION" ;; esac
+  base="https://github.com/$REPO/releases/download/$HSERV_VERSION"
+  file="hserv_${HSERV_VERSION#v}_linux_${ARCH}.tar.gz"
   info "Lade $file …"
   curl -fsSL --proto '=https' --tlsv1.2 -o "$WORK/$file" "$base/$file"
   curl -fsSL --proto '=https' --tlsv1.2 -o "$WORK/SHA256SUMS" "$base/SHA256SUMS"
