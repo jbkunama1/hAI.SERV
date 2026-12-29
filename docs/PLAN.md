@@ -14,6 +14,23 @@
 
 Kernerkenntnis: Plesk ist ein **Konfigurationsgenerator mit Datenbank**. Aus dem Zustand in der DB werden Konfigurationsdateien aus Vorlagen erzeugt, geprüft (`nginx -t`, `postfix check`) und die Dienste neu geladen.
 
+## 1b. Ist-Stand Daniels Plesk-Instanz (sshmail, gelesen am 29.12.2026)
+
+| Bereich | Befund | Folge für hAI.SERV |
+|---|---|---|
+| System | Plesk Obsidian 18.0.82, Ubuntu 18.04 (TuxCare ELS), 4 CPU, 8 GB RAM, 100 GB | Zielsystem neu: Debian 13 / Ubuntu 24.04 |
+| Webserver | nur Apache aktiv, nginx aus; PHP-FPM 7.3/7.4 von Plesk | nginx + aktuelles PHP-FPM, Import alter PHP-Sites prüfen |
+| Domains | 4 Domains (2 mit Hosting, 2 ohne), 4 Subdomains, keine Aliase | Größenordnung klein → SQLite reicht locker |
+| Mail | 15 Postfächer, Postfix + Dovecot (virtuell), SpamAssassin, Milter, Sieve (4190), Horde-Webmail | Mail ist der Kern; Migrations-Import der Postfächer (imapsync) einplanen |
+| SSL | 7 Zertifikate, Let's Encrypt, SSL It! | ACME-Modul, Import vorhandener Zertifikate |
+| Datenbanken | MySQL/MariaDB lokal (3306 nur localhost); PostgreSQL eingetragen, aber nicht installiert | MariaDB Pflicht, PostgreSQL optional |
+| DNS | BIND aus, 0 Zonen in Plesk – DNS läuft extern | passt zur Entscheidung „DNS-Dienst frei wählbar“ |
+| Sicherheit | Fail2ban aus, Plesk-Firewall-Extension, Imunify360, Premium AV, Watchdog | Fail2ban + nftables standardmäßig an |
+| Backups | keine geplanten Plesk-Backups | Backup-Modul früher einplanen |
+| Extras | Git, Node.js, Laravel, Grafana/Monitoring, SSH-Terminal, Composer | später als Module, nicht v1.0 |
+
+Daraus neu: **Sprint 6b „Plesk-Import“** – Domains, Postfächer (imapsync), Datenbanken (Dump) und Zertifikate von sshmail übernehmen.
+
 ## 2. Abgrenzung v1.0
 
 Drin: Domains, Subdomains, Aliase, Weiterleitungen, PHP-FPM, SSL, Mail komplett, MariaDB/PostgreSQL, Benutzer/Rollen, Backups.
@@ -74,6 +91,3 @@ Test-Umgebung: CI startet Debian-12- und Ubuntu-24.04-Container bzw. VMs für In
 3. Sync zwischen Instanzen (später): Kopplung per mTLS, Abgleich von Domains, DNS-Zonen, Mailkonten und Zertifikaten als versioniertes Event-Log. Modi „Spiegel“ (Standby) und „Verteilt“ (jede Domain gehört genau einer Instanz). Ab Sprint 1 bekommt jede Instanz eine `instance_id`, jede Änderung landet im `audit_log`.
 4. Lizenz: MIT.
 
-## 9. Offene Frage an Daniel
-
-1. Darf ich deine Plesk-Instanz (nur lesend) ansehen, um Domainstruktur, Mail-Setup und genutzte Funktionen abzugleichen?
