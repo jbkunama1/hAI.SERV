@@ -1,0 +1,78 @@
+<div align="center">
+
+# 🦈 hAI.SERV
+
+**Schlankes, sicheres Hosting-Panel für Debian & Ubuntu – inspiriert von Plesk, ohne Ballast.**
+
+![Status](https://img.shields.io/badge/status-planung-orange?style=for-the-badge)
+![Debian](https://img.shields.io/badge/Debian-12%20%7C%2013-A81D33?style=for-the-badge&logo=debian&logoColor=white)
+![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04%20LTS-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)
+![Go](https://img.shields.io/badge/Backend-Go-00ADD8?style=for-the-badge&logo=go&logoColor=white)
+![Svelte](https://img.shields.io/badge/UI-SvelteKit-FF3E00?style=for-the-badge&logo=svelte&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)
+
+![nginx](https://img.shields.io/badge/nginx-009639?logo=nginx&logoColor=white)
+![Postfix](https://img.shields.io/badge/Postfix-mail-blue)
+![Dovecot](https://img.shields.io/badge/Dovecot-IMAP-6f42c1)
+![Rspamd](https://img.shields.io/badge/Rspamd-antispam-red)
+![MariaDB](https://img.shields.io/badge/MariaDB-003545?logo=mariadb&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![Let's Encrypt](https://img.shields.io/badge/Let's%20Encrypt-003A70?logo=letsencrypt&logoColor=white)
+
+</div>
+
+---
+
+## ✨ Was hAI.SERV kann (Ziel v1.0)
+
+| Bereich | Funktionen |
+|---|---|
+| 🌐 **Domains** | Domains anlegen, löschen, Subdomains, Aliase, Weiterleitungen, PHP-Version je Site |
+| 📬 **Mail** | Postfächer, Aliase, Weiterleitungen, Quota, DKIM/SPF/DMARC, Rspamd, Webmail (Roundcube), Autoconfig |
+| 🔒 **SSL** | Let's Encrypt automatisch (HTTP-01 & DNS-01 via Cloudflare), Wildcards, eigene Zertifikate, Auto-Renew |
+| 🗄️ **Datenbanken** | MariaDB & PostgreSQL: DBs und Nutzer anlegen, Passwörter, Rechte, Dump/Restore |
+| 🛡️ **Sicherheit** | 2FA, Fail2ban, nftables, Rollen (Admin/Kunde), Audit-Log, keine Root-Web-Prozesse |
+| ⚙️ **Setup** | Ein Befehl: `curl … | bash` → geführter Setup-Assistent im Terminal und im Browser |
+
+## 🏗️ Architektur
+
+```mermaid
+flowchart LR
+  B[🖥️ Browser<br/>SvelteKit UI] -->|HTTPS :8443| P[🔐 hserv-panel<br/>Go API, ohne root]
+  C[⌨️ hserv CLI] --> P
+  P -->|Unix-Socket, signierte Jobs| A[🛠️ hserv-agent<br/>root, Whitelist-Aktionen]
+  P --- DB[(SQLite<br/>Zustand)]
+  A --> N[nginx + PHP-FPM]
+  A --> M[Postfix · Dovecot · Rspamd]
+  A --> S[ACME / Zertifikate]
+  A --> D[MariaDB · PostgreSQL]
+  A --> F[nftables · Fail2ban]
+```
+
+Das Prinzip stammt von Plesk: Das Panel stellt **keine eigenen Dienste** bereit, sondern steuert Standard-Software. Panel (ohne Rechte) und Agent (root, nur feste Aktionen) sind strikt getrennt.
+
+## 🚀 Installation (geplant)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/jbkunama1/hAI.SERV/main/install.sh | sudo bash
+sudo hserv setup        # Assistent: Hostname, Admin, 2FA, Dienste wählen
+```
+
+## 🗺️ Roadmap
+
+| Phase | Inhalt | Status |
+|---|---|---|
+| 0 | Analyse Plesk, Architektur, Plan | ✅ |
+| 1 | Installer, Agent, Panel-Grundgerüst, Login + 2FA | ⏳ |
+| 2 | Domains & Subdomains (nginx, PHP-FPM, Systemnutzer) | ⏳ |
+| 3 | SSL mit Let's Encrypt | ⏳ |
+| 4 | Datenbanken | ⏳ |
+| 5 | Mailserver komplett | ⏳ |
+| 6 | Backups, Monitoring, Updates | ⏳ |
+| 7 | DNS-Dienst frei wählbar, eigener Nameserver | ⏳ |
+| 8 | Rollen & Sync zwischen Instanzen | 💡 |
+
+➡️ Details: [docs/PLAN.md](docs/PLAN.md)
+
+---
+<div align="center">Made with ❤️ in Pfinztal · Teil der hAI-Familie 🦈</div>
