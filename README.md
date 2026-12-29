@@ -52,11 +52,26 @@ flowchart LR
 
 Das Prinzip stammt von Plesk: Das Panel stellt **keine eigenen Dienste** bereit, sondern steuert Standard-Software. Panel (ohne Rechte) und Agent (root, nur feste Aktionen) sind strikt getrennt.
 
-## 🚀 Installation (geplant)
+## 🚀 Installation
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/jbkunama1/hAI.SERV/main/install.sh | sudo bash
-sudo hserv setup        # Assistent: Hostname, Admin, 2FA, Dienste wählen
+sudo hserv setup
+```
+
+| Schritt | Was passiert |
+|---|---|
+| 🔎 Prüfen | root, Debian 12/13 oder Ubuntu 24.04, amd64/arm64, kein Plesk auf dem Server |
+| 📥 Laden | Release von GitHub, Prüfsumme (SHA-256) wird kontrolliert |
+| 👤 Einrichten | Systembenutzer `hserv`, `/etc/hserv` und `/var/lib/hserv` mit Rechten 0750 |
+| ⚙️ Dienste | `hserv-agent` und `hserv` per systemd, starten nach Neustart automatisch |
+| 🧙 `hserv setup` | Hostname, Admin-E-Mail, Admin-Konto (Passwort verdeckt, Argon2id), Komponenten, DNS-Dienst |
+
+Ohne Rückfragen (z. B. für Automatisierung):
+
+```bash
+sudo hserv setup --non-interactive --hostname server.example.de --email admin@example.de \
+  --admin daniel --password-file /root/pw.txt --components web,mail,mariadb --dns extern
 ```
 
 ## 🗺️ Roadmap
@@ -65,7 +80,7 @@ sudo hserv setup        # Assistent: Hostname, Admin, 2FA, Dienste wählen
 |---|---|---|
 | 0 | Analyse Plesk, Architektur, Plan | ✅ |
 | 1 | CI, Go-Grundgerüst, root-Agent mit Unix-Socket | ✅ |
-| 2 | Installer, Setup-Assistent, Login + 2FA | ⏳ |
+| 2 | Installer ✅, Setup-Assistent ✅, Login + 2FA, TLS | 🚧 |
 | 3 | Domains & Subdomains (nginx, PHP-FPM, Systemnutzer) | ⏳ |
 | 4 | SSL mit Let's Encrypt | ⏳ |
 | 5 | Datenbanken | ⏳ |
