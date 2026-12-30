@@ -117,6 +117,12 @@ func (s *Service) ACMEIssue(ctx context.Context, names []string) ([]byte, []byte
 	if err != nil {
 		return nil, nil, time.Time{}, err
 	}
+	base := hc.Transport
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	fix := &locationFix{base: base}
+	hc.Transport = fix
 	cl := &acme.Client{Key: key, DirectoryURL: c.ACMEURL, HTTPClient: hc, UserAgent: "hAI.SERV"}
 	acct := &acme.Account{}
 	if c.AdminEmail != "" {
@@ -166,9 +172,11 @@ func (s *Service) ACMEIssue(ctx context.Context, names []string) ([]byte, []byte
 			return nil, nil, time.Time{}, fmt.Errorf("%s: Prüfung fehlgeschlagen (zeigt DNS auf diesen Server, ist Port 80 offen?): %w", z.Identifier.Value, err)
 		}
 	}
+	orderURI := order.URI
 	if order, err = cl.WaitOrder(ctx, order.URI); err != nil {
 		return nil, nil, time.Time{}, err
 	}
+	fix.set(order.FinalizeURL, orderURI)
 	certKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, nil, time.Time{}, err
@@ -367,4 +375,34 @@ func Days(end, now time.Time) string {
 		return "–"
 	}
 	return strconv.Itoa(int(end.Sub(now).Hours()/24)) + " Tage"
+}
+
+// locationFix ergänzt den Location-Header der Finalize-Antwort, wenn der
+// ACME-Server ihn weglässt (RFC 8555 schreibt ihn dort nicht vor, die
+// Bibliothek braucht ihn aber, um auf das Zertifikat zu warten).
+type locationFix struct {
+	base     http.RoundTripper
+	mu       sync.Mutex
+	finalize string
+	order    string
+}
+
+func (l *locationFix) set(finalize, order string) {
+	l.mu.Lock()
+	l.finalize, l.order = finalize, order
+	l.mu.Unlock()
+}
+
+func (l *locationFix) RoundTrip(r *http.Request) (*http.Response, error) {
+	res, err := l.base.RoundTrip(r)
+	if err != nil {
+		return res, err
+	}
+	l.mu.Lock()
+	f, o := l.finalize, l.order
+	l.mu.Unlock()
+	if f != "" && r.URL.String() == f && res.Header.Get("Location") == "" {
+		res.Header.Set("Location", o)
+	}
+	return res, nil
 }
