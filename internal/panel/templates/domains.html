@@ -3,11 +3,12 @@
 {{$csrf := .CSRF}}
 {{with index .Data "Sites"}}
 <table class="list">
-  <thead><tr><th>Domain</th><th>PHP</th><th>Verzeichnis</th><th></th></tr></thead>
+  <thead><tr><th>Domain</th><th>SSL</th><th>PHP</th><th>Verzeichnis</th><th></th></tr></thead>
   <tbody>
   {{range .}}
   <tr class="{{if .Parent}}sub{{end}}">
-    <td>{{if .Parent}}└ {{end}}<a href="http://{{.Name}}" rel="noopener noreferrer" target="_blank">{{.Name}}</a>{{if .WWW}} <small>+ www</small>{{end}}</td>
+    <td>{{if .Parent}}└ {{end}}<a href="{{if .SSL}}https{{else}}http{{end}}://{{.Name}}" rel="noopener noreferrer" target="_blank">{{.Name}}</a>{{if .WWW}} <small>+ www</small>{{end}}</td>
+    <td>{{if .SSL}}🔒 bis {{.CertEnd.Format "02.01.2006"}}{{else}}<form method="post" action="/domains/ssl" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="name" value="{{.Name}}"><button type="submit" class="small">SSL aktivieren</button></form>{{end}}</td>
     <td>{{.PHP}}</td>
     <td class="mono">{{.DocRoot}}</td>
     <td>

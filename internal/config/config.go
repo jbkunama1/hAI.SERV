@@ -23,6 +23,8 @@ type Config struct {
 	Components []string  `json:"components"`
 	DNSMode    string    `json:"dns_mode"`
 	PanelPort  int       `json:"panel_port"`
+	ACMEURL    string    `json:"acme_directory,omitempty"`
+	ACMECA     string    `json:"acme_ca_file,omitempty"`
 	InstanceID string    `json:"instance_id"`
 	SetupAt    time.Time `json:"setup_at"`
 }

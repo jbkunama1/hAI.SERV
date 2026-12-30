@@ -34,6 +34,8 @@ type Site struct {
 	DocRoot string    `json:"docroot"`
 	PHP     string    `json:"php"`
 	WWW     bool      `json:"www"`
+	SSL     bool      `json:"ssl"`
+	CertEnd time.Time `json:"cert_not_after,omitempty"`
 	Created time.Time `json:"created"`
 }
 
@@ -147,11 +149,14 @@ func (m *Manager) PHPVersion() (string, error) {
 
 // --- Vorlagen ---------------------------------------------------------------
 
+// ACMEWebroot ist das Verzeichnis für Let's-Encrypt-Prüfdateien (für nginx lesbar).
+const ACMEWebroot = "/var/lib/hserv-acme"
+
+// CertDir liefert das Zertifikatsverzeichnis einer Site.
+func CertDir(name string) string { return "/etc/hserv/ssl/" + name }
+
 var vhostTpl = template.Must(template.New("vhost").Parse(`# Verwaltet von hAI.SERV – Änderungen werden überschrieben.
-server {
-    listen 80;
-    listen [::]:80;
-    server_name {{.Name}}{{if .WWW}} www.{{.Name}}{{end}};
+{{define "body"}}
     root {{.DocRoot}};
     index index.php index.html;
 
@@ -160,10 +165,6 @@ server {
 
     client_max_body_size 64m;
 
-    location ^~ /.well-known/acme-challenge/ {
-        root /var/lib/hserv/acme;
-        default_type text/plain;
-    }
     location ~ /\.(?!well-known) {
         deny all;
     }
@@ -176,7 +177,39 @@ server {
         fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
         fastcgi_pass unix:{{.Socket}};
     }
+{{- end}}
+server {
+    listen 80;
+    listen [::]:80;
+    server_name {{.Name}}{{if .WWW}} www.{{.Name}}{{end}};
+
+    location ^~ /.well-known/acme-challenge/ {
+        root ` + ACMEWebroot + `;
+        default_type text/plain;
+    }
+{{- if .SSL}}
+    location / {
+        return 301 https://$host$request_uri;
+    }
 }
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name {{.Name}}{{if .WWW}} www.{{.Name}}{{end}};
+
+    ssl_certificate     {{.CertDir}}/fullchain.pem;
+    ssl_certificate_key {{.CertDir}}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:hserv:10m;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+{{template "body" .}}
+}
+{{- else}}
+{{template "body" .}}
+}
+{{- end}}
 `))
 
 var poolTpl = template.Must(template.New("pool").Parse(`; Verwaltet von hAI.SERV – Änderungen werden überschrieben.
@@ -336,7 +369,7 @@ func (m *Manager) CreateDomain(ctx context.Context, name string, www bool) (Site
 	if err := m.writeFile(poolPath(php, name), pool, 0o644, &u); err != nil {
 		return Site{}, err
 	}
-	if err := m.writeVhost(site, socketPath(name), base+"/logs", &u); err != nil {
+	if err := m.writeVhost(site, &u); err != nil {
 		return Site{}, err
 	}
 	if err := m.activate(ctx, php, true); err != nil {
@@ -351,8 +384,16 @@ func (m *Manager) CreateDomain(ctx context.Context, name string, www bool) (Site
 	return site, nil
 }
 
-func (m *Manager) writeVhost(s Site, socket, logDir string, u *undo) error {
-	v, err := render(vhostTpl, map[string]any{"Name": s.Name, "WWW": s.WWW, "DocRoot": s.DocRoot, "Socket": socket, "LogDir": logDir})
+func owner(s Site) string {
+	if s.Parent != "" {
+		return s.Parent
+	}
+	return s.Name
+}
+
+func (m *Manager) writeVhost(s Site, u *undo) error {
+	v, err := render(vhostTpl, map[string]any{"Name": s.Name, "WWW": s.WWW, "DocRoot": s.DocRoot, "Socket": socketPath(owner(s)),
+		"LogDir": baseDir(owner(s)) + "/logs", "SSL": s.SSL, "CertDir": CertDir(s.Name)})
 	if err != nil {
 		return err
 	}
@@ -418,7 +459,7 @@ func (m *Manager) CreateSubdomain(ctx context.Context, name, parent string) (Sit
 	if err := m.cmd(ctx, "chown", p.User+":www-data", site.DocRoot+"/index.html"); err != nil {
 		return Site{}, err
 	}
-	if err := m.writeVhost(site, socketPath(parent), base+"/logs", &u); err != nil {
+	if err := m.writeVhost(site, &u); err != nil {
 		return Site{}, err
 	}
 	if err := m.activate(ctx, p.PHP, false); err != nil {
@@ -466,6 +507,7 @@ func (m *Manager) Delete(ctx context.Context, name string, cascade bool) ([]stri
 	for _, c := range append(children, s) {
 		_ = os.Remove(m.p(enabledPath(c.Name)))
 		_ = os.Remove(m.p(vhostPath(c.Name)))
+		_ = os.RemoveAll(m.p(CertDir(c.Name)))
 		removed = append(removed, c.Name)
 	}
 	if s.Parent == "" {
@@ -503,4 +545,68 @@ func (m *Manager) Delete(ctx context.Context, name string, cascade bool) ([]stri
 func MarshalList(l []Site) string {
 	b, _ := json.Marshal(l)
 	return string(b)
+}
+
+// Get liefert eine Site.
+func (m *Manager) Get(name string) (Site, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	state, err := m.load()
+	if err != nil {
+		return Site{}, err
+	}
+	s, ok := state[name]
+	if !ok {
+		return Site{}, ErrNotFound
+	}
+	return s, nil
+}
+
+// Names liefert die Hostnamen, die ein Zertifikat abdecken muss.
+func (s Site) Names() []string {
+	if s.WWW {
+		return []string{s.Name, "www." + s.Name}
+	}
+	return []string{s.Name}
+}
+
+// EnableSSL schaltet HTTPS für eine Site ein, nachdem das Zertifikat unter
+// CertDir liegt. Bei einem Fehler bleibt der alte nginx-Eintrag erhalten.
+func (m *Manager) EnableSSL(ctx context.Context, name string, notAfter time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	state, err := m.load()
+	if err != nil {
+		return err
+	}
+	s, ok := state[name]
+	if !ok {
+		return ErrNotFound
+	}
+	old, err := os.ReadFile(m.p(vhostPath(name)))
+	if err != nil {
+		return err
+	}
+	s.SSL, s.CertEnd = true, notAfter.UTC()
+	var u undo
+	if err := m.writeVhost(s, &u); err != nil {
+		return err
+	}
+	if err := m.activate(ctx, s.PHP, false); err != nil {
+		_ = os.WriteFile(m.p(vhostPath(name)), old, 0o644)
+		_ = m.activate(context.Background(), s.PHP, false)
+		return err
+	}
+	state[name] = s
+	return m.save(state)
+}
+
+// ReloadNginx prüft und lädt nginx neu.
+func (m *Manager) ReloadNginx(ctx context.Context) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.cmd(ctx, "nginx", "-t", "-q"); err != nil {
+		return err
+	}
+	return m.reload(ctx, "nginx", "")
 }

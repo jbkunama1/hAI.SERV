@@ -31,6 +31,8 @@ func runSetup(args []string) {
 	pwFile := fs.String("password-file", "", "Datei mit dem Admin-Passwort (- = stdin)")
 	comps := fs.String("components", "web,mail,mariadb", "Komponenten: "+strings.Join(packages.Names(), ","))
 	dns := fs.String("dns", "extern", "DNS-Modus: "+strings.Join(setup.DNSModes, ","))
+	acmeURL := fs.String("acme-url", "", "ACME-Verzeichnis (Standard: Let's Encrypt)")
+	acmeCA := fs.String("acme-ca", "", "eigene CA für den ACME-Server (nur Tests)")
 	_ = fs.Parse(args)
 
 	if os.Geteuid() != 0 {
@@ -65,6 +67,7 @@ func runSetup(args []string) {
 			fail(err.Error())
 		}
 	}
+	a.ACMEURL, a.ACMECA = *acmeURL, *acmeCA
 	if err := a.Validate(); err != nil {
 		fail(err.Error())
 	}

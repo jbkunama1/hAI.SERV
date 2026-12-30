@@ -1,0 +1,54 @@
+{{template "top" .}}
+{{if index .Data "Msg"}}<p class="ok" role="status">{{index .Data "Msg"}}</p>{{end}}
+{{with index .Data "Secret"}}
+<div class="secretbox">
+  <strong>🔑 Zugangsdaten – nur jetzt sichtbar, bitte notieren</strong>
+  <dl><dt>Datenbank</dt><dd class="mono">{{.Name}}</dd><dt>Benutzer</dt><dd class="mono">{{.User}}</dd>
+  <dt>Passwort</dt><dd class="mono">{{.Password}}</dd><dt>Host</dt><dd class="mono">localhost{{if eq .Engine "postgresql"}}:5432{{else}}:3306{{end}}</dd></dl>
+</div>
+{{end}}
+{{$csrf := .CSRF}}
+{{with index .Data "DBs"}}
+<table class="list">
+  <thead><tr><th>Datenbank</th><th>System</th><th>Domain</th><th></th></tr></thead>
+  <tbody>
+  {{range .}}
+  <tr>
+    <td class="mono">{{.Name}}</td>
+    <td>{{if eq .Engine "postgresql"}}🐘 PostgreSQL{{else}}🦭 MariaDB{{end}}</td>
+    <td>{{.Site}}</td>
+    <td>
+      <form method="post" action="/databases/password" class="inline">
+        <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="engine" value="{{.Engine}}"><input type="hidden" name="name" value="{{.Name}}">
+        <button type="submit" class="small">Neues Passwort</button>
+      </form>
+      <details><summary>Löschen</summary>
+        <form method="post" action="/databases/delete" class="danger">
+          <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="engine" value="{{.Engine}}"><input type="hidden" name="name" value="{{.Name}}">
+          <label>Zur Bestätigung „{{.Name}}“ eintippen<input name="confirm" autocomplete="off" required></label>
+          <button type="submit" class="danger">Sichern und löschen</button>
+        </form>
+      </details>
+    </td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+{{else}}
+<p class="hint">Noch keine Datenbanken angelegt.</p>
+{{end}}
+
+{{with index .Data "Engines"}}
+<h2>➕ Datenbank anlegen</h2>
+<form method="post" action="/databases/add">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label>System<select name="engine">{{range .}}<option value="{{.}}">{{if eq . "postgresql"}}PostgreSQL{{else}}MariaDB{{end}}</option>{{end}}</select></label>
+  <label>Name (gleichzeitig Benutzername)<input name="name" placeholder="shop" required pattern="[a-z][a-z0-9_]{2,31}" maxlength="32" autocomplete="off"></label>
+  <label>Zu Domain (optional)<select name="site"><option value="">–</option>{{range index $.Data "Sites"}}<option>{{.}}</option>{{end}}</select></label>
+  <label>Passwort (leer = sicheres Zufallspasswort)<input name="password" type="password" minlength="16" maxlength="128" autocomplete="new-password"></label>
+  <button type="submit">Datenbank anlegen</button>
+</form>
+{{else}}
+<p class="hint">Kein Datenbankserver installiert. Mit <code>sudo hserv setup --force</code> MariaDB oder PostgreSQL wählen.</p>
+{{end}}
+{{template "bottom" .}}

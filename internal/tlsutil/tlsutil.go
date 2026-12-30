@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 )
 
@@ -85,17 +86,74 @@ func writePEM(path, typ string, der []byte, perm os.FileMode, gid int) error {
 
 // ServerConfig liefert eine strenge TLS-Konfiguration (mind. TLS 1.2, nur AEAD-Suiten).
 func ServerConfig(certPath, keyPath string) (*tls.Config, error) {
-	cert, err := tls.LoadX509KeyPair(certPath, keyPath)
-	if err != nil {
-		return nil, err
+	var certs []tls.Certificate
+	if certPath != "" {
+		cert, err := tls.LoadX509KeyPair(certPath, keyPath)
+		if err != nil {
+			return nil, err
+		}
+		certs = append(certs, cert)
 	}
 	return &tls.Config{
 		MinVersion:   tls.VersionTLS12,
-		Certificates: []tls.Certificate{cert},
+		Certificates: certs,
 		CipherSuites: []uint16{
 			tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
 			tls.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305, tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
 			tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, tls.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305,
 		},
 	}, nil
+}
+
+// Reloading liefert Zertifikate dynamisch: zuerst das ACME-Zertifikat, sonst das
+// selbstsignierte. Geänderte Dateien werden ohne Neustart übernommen.
+type Reloading struct {
+	Primary, PrimaryKey   string
+	Fallback, FallbackKey string
+
+	mu    sync.Mutex
+	cert  *tls.Certificate
+	mtime time.Time
+	path  string
+	check time.Time
+}
+
+func (r *Reloading) get(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.cert != nil && time.Since(r.check) < 30*time.Second {
+		return r.cert, nil
+	}
+	r.check = time.Now()
+	c, k := r.Primary, r.PrimaryKey
+	fi, err := os.Stat(c)
+	if err != nil {
+		c, k = r.Fallback, r.FallbackKey
+		if fi, err = os.Stat(c); err != nil {
+			return nil, err
+		}
+	}
+	if r.cert != nil && r.path == c && fi.ModTime().Equal(r.mtime) {
+		return r.cert, nil
+	}
+	cert, err := tls.LoadX509KeyPair(c, k)
+	if err != nil {
+		if r.cert != nil {
+			return r.cert, nil // beim Austausch kurz inkonsistent – altes behalten
+		}
+		return nil, err
+	}
+	r.cert, r.mtime, r.path = &cert, fi.ModTime(), c
+	return r.cert, nil
+}
+
+// Config liefert die strenge TLS-Konfiguration mit dynamischem Zertifikat.
+func (r *Reloading) Config() (*tls.Config, error) {
+	if _, err := r.get(nil); err != nil {
+		return nil, err
+	}
+	cfg, _ := ServerConfig("", "")
+	cfg.Certificates = nil
+	cfg.GetCertificate = r.get
+	return cfg, nil
 }

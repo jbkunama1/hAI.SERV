@@ -43,8 +43,12 @@ type Server struct {
 	AgentStatus func(ctx context.Context) (map[string]string, error)
 	// Sites verwaltet Domains und Subdomains.
 	Sites Sites
-	Log   *slog.Logger
-	Now   func() time.Time
+	// SSL holt Zertifikate.
+	SSL SSL
+	// DBs verwaltet Datenbanken.
+	DBs Databases
+	Log *slog.Logger
+	Now func() time.Time
 
 	tpl      *template.Template
 	sessions *sessionStore
@@ -79,7 +83,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /logout", s.need(stageAuth, s.logout))
 	mux.HandleFunc("GET /domains", s.need(stageAuth, s.domainsGet))
 	mux.HandleFunc("POST /domains/add", s.need(stageAuth, s.domainsAdd))
+	mux.HandleFunc("POST /domains/ssl", s.need(stageAuth, s.domainsSSL))
 	mux.HandleFunc("POST /domains/delete", s.need(stageAuth, s.domainsDelete))
+	mux.HandleFunc("GET /databases", s.need(stageAuth, s.dbGet))
+	mux.HandleFunc("POST /databases/add", s.need(stageAuth, s.dbAdd))
+	mux.HandleFunc("POST /databases/password", s.need(stageAuth, s.dbPassword))
+	mux.HandleFunc("POST /databases/delete", s.need(stageAuth, s.dbDelete))
 	mux.HandleFunc("GET /{$}", s.need(stageAuth, s.dashboard))
 	mux.HandleFunc("GET /healthz", s.healthz)
 	return securityHeaders(s.checkOrigin(mux))

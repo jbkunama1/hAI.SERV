@@ -16,6 +16,11 @@ type Sites interface {
 	Delete(ctx context.Context, name string, cascade bool) error
 }
 
+// SSL holt Zertifikate (in Produktion ssl.Client über den Agenten).
+type SSL interface {
+	IssueSite(ctx context.Context, name string) error
+}
+
 func (s *Server) domainsPage(w http.ResponseWriter, r *http.Request, ss *session, code int, msg, errMsg string) {
 	var list []sites.Site
 	var parents []string
@@ -57,6 +62,21 @@ func (s *Server) domainsAdd(w http.ResponseWriter, r *http.Request, ss *session)
 	}
 	s.Log.Info("Domain angelegt", "user", ss.User, "name", name)
 	s.domainsPage(w, r, ss, http.StatusOK, name+" wurde angelegt.", "")
+}
+
+func (s *Server) domainsSSL(w http.ResponseWriter, r *http.Request, ss *session) {
+	name := r.PostFormValue("name")
+	if s.SSL == nil {
+		s.domainsPage(w, r, ss, http.StatusServiceUnavailable, "", "SSL ist nicht verfügbar.")
+		return
+	}
+	if err := s.SSL.IssueSite(r.Context(), name); err != nil {
+		s.Log.Warn("SSL fehlgeschlagen", "user", ss.User, "name", name, "err", err)
+		s.domainsPage(w, r, ss, http.StatusBadRequest, "", "Zertifikat für "+name+" fehlgeschlagen: "+err.Error())
+		return
+	}
+	s.Log.Info("SSL aktiviert", "user", ss.User, "name", name)
+	s.domainsPage(w, r, ss, http.StatusOK, "🔒 "+name+" ist jetzt per HTTPS erreichbar.", "")
 }
 
 func (s *Server) domainsDelete(w http.ResponseWriter, r *http.Request, ss *session) {

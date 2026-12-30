@@ -91,6 +91,7 @@ if ! id hserv >/dev/null 2>&1; then
 fi
 install -d -m 0750 -o root -g hserv /etc/hserv /var/lib/hserv
 install -d -m 0750 -o root -g hserv /run/hserv
+install -d -m 0755 -o root -g root /var/lib/hserv-acme
 
 # --- Programme und Dienste ---------------------------------------------------
 install -m 0755 -o root -g root "$WORK/hserv" "$PREFIX/hserv"

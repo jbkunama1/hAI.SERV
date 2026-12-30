@@ -77,9 +77,14 @@ jobs:
         with:
           name: hserv-linux-amd64
           path: dist
+      - name: ACME-Testserver (Pebble) starten
+        run: |
+          docker network create acme
+          docker run -d --name pebble --network acme -e PEBBLE_VA_ALWAYS_VALID=1 -e PEBBLE_VA_NOSLEEP=1 ghcr.io/letsencrypt/pebble:latest
+          curl -fsSL -o pebble.minica.pem https://raw.githubusercontent.com/letsencrypt/pebble/main/test/certs/pebble.minica.pem
       - name: install.sh und hserv setup im Container
         run: |
-          docker run --rm -v "$PWD:/src:ro" ${{ matrix.image }} bash -euc '
+          docker run --rm --network acme -v "$PWD:/src:ro" ${{ matrix.image }} bash -euc '
             bash /src/install.sh --local /src/dist
             # Container ohne systemd: Agent selbst starten
             hserv-agent serve -allow-user hserv -instance-file /var/lib/hserv/instance_id &
@@ -92,7 +97,8 @@ jobs:
 
             printf "ein-sehr-langes-passwort" > /tmp/pw
             hserv setup --non-interactive --hostname server.example.de --email admin@example.de \
-              --admin daniel --password-file /tmp/pw --components web,mail,mariadb,postgresql --dns extern
+              --admin daniel --password-file /tmp/pw --components web,mail,mariadb,postgresql --dns extern \
+              --acme-url https://pebble:14000/dir --acme-ca /src/pebble.minica.pem
             rm /tmp/pw
 
             echo "--- Prüfungen"
@@ -134,13 +140,51 @@ jobs:
             echo "PHP: $R"
             test "$R" = "php-ok:$(id -u $U):false"
             curl -s -o /dev/null -w "%{http_code}" -H "Host: example.de" http://127.0.0.1/.env | grep -q 40
+            echo "--- SSL"
+            su -s /bin/sh hserv -c "hserv ssl issue example.de"
+            curl -fsk --resolve example.de:443:127.0.0.1 https://example.de/ | grep -q "hAI.SERV"
+            curl -sk -v --resolve www.example.de:443:127.0.0.1 https://www.example.de/ -o /dev/null 2>&1 | grep -i "issuer:" | grep -qi pebble
+            test "$(curl -s -o /dev/null -w "%{http_code}" -H "Host: example.de" http://127.0.0.1/)" = 301
+            echo probe > /var/lib/hserv-acme/.well-known/acme-challenge/probe
+            test "$(curl -fs -H "Host: example.de" http://127.0.0.1/.well-known/acme-challenge/probe)" = probe
+            test "$(stat -c %a /etc/hserv/ssl/example.de/privkey.pem)" = 600
+            hserv domain list | grep -q example.de
+            su -s /bin/sh hserv -c "hserv ssl panel"
+            test "$(stat -c %a:%G /etc/hserv/tls/acme.key)" = 640:hserv
+            sleep 31
+            curl -sk -v --resolve server.example.de:8443:127.0.0.1 https://server.example.de:8443/login -o /dev/null 2>&1 | grep -i "issuer:" | grep -qi pebble
+
+            echo "--- Datenbanken"
+            service mariadb start >/dev/null
+            service postgresql start >/dev/null
+            PW=$(su -s /bin/sh hserv -c "hserv db add shopdb --engine mariadb --site example.de" | sed -n "s/  Passwort: //p")
+            test -n "$PW"
+            mariadb -h 127.0.0.1 -u shopdb -p"$PW" shopdb -e "CREATE TABLE t (i INT); INSERT INTO t VALUES (4242);"
+            if mariadb -h 127.0.0.1 -u shopdb -p"$PW" mysql -e "SELECT 1" 2>/dev/null; then echo "FEHLER: Zugriff auf mysql"; exit 1; fi
+            if grep -rqs "$PW" /var/lib/hserv /etc/hserv; then echo "FEHLER: DB-Passwort gespeichert"; exit 1; fi
+            PW2=$(hserv db passwd shopdb | sed -n "s/.*: //p")
+            if mariadb -h 127.0.0.1 -u shopdb -p"$PW" shopdb -e "SELECT 1" 2>/dev/null; then echo "FEHLER: altes Passwort gilt noch"; exit 1; fi
+            mariadb -h 127.0.0.1 -u shopdb -p"$PW2" shopdb -e "SELECT i FROM t" | grep -q 4242
+            hserv db list
+            if su -s /bin/sh hserv -c "hserv db add mysql" 2>/dev/null; then echo "FEHLER: reservierter Name"; exit 1; fi
+            su -s /bin/sh hserv -c "hserv db delete shopdb"
+            grep -q 4242 /var/lib/hserv/trash/db-mariadb-shopdb-*.sql
+            if mariadb -h 127.0.0.1 -u shopdb -p"$PW2" -e "SELECT 1" 2>/dev/null; then echo "FEHLER: Benutzer noch da"; exit 1; fi
+
+            PGPW=$(su -s /bin/sh hserv -c "hserv db add appdb --engine postgresql" | sed -n "s/  Passwort: //p")
+            PGPASSWORD="$PGPW" psql -h 127.0.0.1 -U appdb -d appdb -v ON_ERROR_STOP=1 -c "CREATE TABLE t (i INT); INSERT INTO t VALUES (777);"
+            su -s /bin/sh hserv -c "hserv db delete appdb --engine postgresql"
+            grep -q 777 /var/lib/hserv/trash/db-postgresql-appdb-*.sql
+            if PGPASSWORD="$PGPW" psql -h 127.0.0.1 -U appdb -d postgres -c "SELECT 1" 2>/dev/null; then echo "FEHLER: Rolle noch da"; exit 1; fi
+
             if su -s /bin/sh hserv -c "hserv domain delete example.de" 2>/dev/null; then echo "FEHLER: ohne cascade gelöscht"; exit 1; fi
             su -s /bin/sh hserv -c "hserv domain delete example.de --cascade"
             test ! -e /var/www/example.de
             test ! -e /etc/nginx/sites-enabled/hserv-example.de.conf
+            test ! -e /etc/hserv/ssl/example.de
             if id $U 2>/dev/null; then echo "FEHLER: Benutzer noch da"; exit 1; fi
             ls /var/lib/hserv/trash/example.de-*.tar.gz
-            if curl -fs -H "Host: example.de" http://127.0.0.1/ | grep -q "hAI.SERV"; then echo "FEHLER: Site noch aktiv"; exit 1; fi
+            if curl -fsk --resolve example.de:443:127.0.0.1 https://example.de/ 2>/dev/null | grep -q "hAI.SERV"; then echo "FEHLER: Site noch aktiv"; exit 1; fi
             if hserv setup --non-interactive 2>/dev/null; then echo "FEHLER: zweites Setup ohne --force"; exit 1; fi
             if su -s /bin/sh nobody -c "hserv status" 2>/dev/null; then echo "FEHLER: nobody darf nicht"; exit 1; fi
             echo "✅ Integration ok"

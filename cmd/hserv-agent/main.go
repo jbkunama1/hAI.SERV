@@ -19,10 +19,12 @@ import (
 
 	"github.com/jbkunama1/hAI.SERV/internal/admin"
 	"github.com/jbkunama1/hAI.SERV/internal/agent"
+	"github.com/jbkunama1/hAI.SERV/internal/dbs"
 	"github.com/jbkunama1/hAI.SERV/internal/instance"
 	"github.com/jbkunama1/hAI.SERV/internal/packages"
 	"github.com/jbkunama1/hAI.SERV/internal/protocol"
 	"github.com/jbkunama1/hAI.SERV/internal/sites"
+	"github.com/jbkunama1/hAI.SERV/internal/ssl"
 	"github.com/jbkunama1/hAI.SERV/internal/version"
 )
 
@@ -54,6 +56,7 @@ func serve(args []string) {
 	socket := fs.String("socket", defaultSocket, "Pfad des Unix-Sockets")
 	allow := fs.String("allow-uid", "", "zusätzlich erlaubte Benutzer-IDs, kommagetrennt")
 	adminFile := fs.String("admin-file", "/etc/hserv/admin.json", "Datei mit dem Admin-Konto")
+	cfgFile := fs.String("config", "/etc/hserv/hserv.json", "Konfigurationsdatei")
 	allowUser := fs.String("allow-user", "", "zusätzlich erlaubter Benutzername, z. B. hserv")
 	idFile := fs.String("instance-file", "/var/lib/hserv/instance_id", "Datei mit der instance_id")
 	_ = fs.Parse(args)
@@ -92,7 +95,13 @@ func serve(args []string) {
 		}
 		return map[string]string{"enrolled": "true"}, nil
 	})
-	sites.Register(s, &sites.Manager{StatePath: "/var/lib/hserv/sites.json", Run: packages.ExecRunner})
+	sm := &sites.Manager{StatePath: "/var/lib/hserv/sites.json", Run: packages.ExecRunner}
+	sites.Register(s, sm)
+	sslSvc := &ssl.Service{ConfigPath: *cfgFile, Sites: sm, Log: log, Reload: func(ctx context.Context) error {
+		return sm.ReloadNginx(ctx)
+	}}
+	ssl.Register(s, sslSvc)
+	dbs.Register(s, &dbs.Manager{StatePath: "/var/lib/hserv/databases.json", Run: packages.ExecRunner})
 	s.MustRegisterRoot("packages.install", func(ctx context.Context, p map[string]string) (map[string]string, error) {
 		comps, err := packages.Parse(p["components"])
 		if err != nil {
@@ -111,6 +120,7 @@ func serve(args []string) {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	go sslSvc.Loop(ctx, ssl.PanelGID())
 	log.Info("hserv-agent gestartet", "version", version.Version, "socket", *socket, "instance_id", id)
 	if err := s.Serve(ctx, l); err != nil {
 		log.Error("Serve", "err", err)

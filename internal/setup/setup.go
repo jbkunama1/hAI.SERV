@@ -37,6 +37,8 @@ type Answers struct {
 	Password   string
 	Components []string
 	DNSMode    string
+	ACMEURL    string
+	ACMECA     string
 }
 
 // Validate prüft alle Antworten.
@@ -245,7 +247,7 @@ func Apply(ctx context.Context, a Answers, o Options) error {
 		return err
 	}
 	cfg := config.Config{Hostname: a.Hostname, AdminEmail: a.AdminEmail, Components: a.Components,
-		DNSMode: a.DNSMode, PanelPort: 8443, InstanceID: instanceID, SetupAt: time.Now().UTC()}
+		DNSMode: a.DNSMode, PanelPort: 8443, InstanceID: instanceID, ACMEURL: a.ACMEURL, ACMECA: a.ACMECA, SetupAt: time.Now().UTC()}
 	cfgPath, adminPath := o.ConfigDir+"/hserv.json", o.ConfigDir+"/admin.json"
 	if err := config.WriteJSON(cfgPath, cfg, 0o640); err != nil {
 		return err

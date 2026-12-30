@@ -4,6 +4,8 @@
 //	hserv setup  [--non-interactive ...]                 Einrichtungsassistent (root)
 //	hserv status                                         Agent prüfen
 //	hserv domain list|add|delete ...                     Domains und Subdomains
+//	hserv ssl issue NAME | panel                         Zertifikate von Let's Encrypt
+//	hserv db list|add|passwd|delete ...                 Datenbanken
 //	hserv admin reset-2fa                                Zwei-Faktor-Anmeldung zurücksetzen (root)
 package main
 
@@ -22,9 +24,11 @@ import (
 	"github.com/jbkunama1/hAI.SERV/internal/admin"
 	"github.com/jbkunama1/hAI.SERV/internal/agent"
 	"github.com/jbkunama1/hAI.SERV/internal/config"
+	"github.com/jbkunama1/hAI.SERV/internal/dbs"
 	"github.com/jbkunama1/hAI.SERV/internal/panel"
 	"github.com/jbkunama1/hAI.SERV/internal/protocol"
 	"github.com/jbkunama1/hAI.SERV/internal/sites"
+	"github.com/jbkunama1/hAI.SERV/internal/ssl"
 	"github.com/jbkunama1/hAI.SERV/internal/tlsutil"
 	"github.com/jbkunama1/hAI.SERV/internal/version"
 )
@@ -44,6 +48,10 @@ func main() {
 		status(os.Args[2:])
 	case "domain":
 		domainCmd(os.Args[2:])
+	case "ssl":
+		sslCmd(os.Args[2:])
+	case "db":
+		dbCmd(os.Args[2:])
 	case "admin":
 		adminCmd(os.Args[2:])
 	case "version":
@@ -54,7 +62,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "Aufruf: hserv serve|setup|status|domain|admin|version [Optionen]")
+	fmt.Fprintln(os.Stderr, "Aufruf: hserv serve|setup|status|domain|ssl|db|admin|version [Optionen]")
 	os.Exit(2)
 }
 
@@ -84,7 +92,8 @@ func serve(args []string) {
 		log.Error("Konfiguration fehlt – zuerst 'sudo hserv setup' ausführen", "err", err)
 		os.Exit(1)
 	}
-	tlsCfg, err := tlsutil.ServerConfig(*cdir+"/tls/panel.crt", *cdir+"/tls/panel.key")
+	tlsCfg, err := (&tlsutil.Reloading{Primary: *cdir + "/tls/acme.crt", PrimaryKey: *cdir + "/tls/acme.key",
+		Fallback: *cdir + "/tls/panel.crt", FallbackKey: *cdir + "/tls/panel.key"}).Config()
 	if err != nil {
 		log.Error("TLS-Zertifikat", "err", err)
 		os.Exit(1)
@@ -93,6 +102,8 @@ func serve(args []string) {
 		Config: cfg, AdminPath: *cdir + "/admin.json", Log: log,
 		AgentStatus: agentPing(*socket),
 		Sites:       sites.Client{Socket: *socket},
+		SSL:         ssl.Client{Socket: *socket},
+		DBs:         dbs.Client{Socket: *socket},
 		Enroll: func(ctx context.Context, user, secret, code string) error {
 			res, err := agent.Call(ctx, *socket, protocol.Request{Action: "admin.totp_enroll",
 				Params: map[string]string{"username": user, "secret": secret, "code": code}})
