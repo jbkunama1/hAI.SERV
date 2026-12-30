@@ -143,7 +143,7 @@ jobs:
             echo "--- SSL"
             su -s /bin/sh hserv -c "hserv ssl issue example.de"
             for i in $(seq 1 25); do curl -fsk --resolve example.de:443:127.0.0.1 https://example.de/ >/dev/null 2>&1 && break; sleep 0.2; done
-            curl -fsk --resolve example.de:443:127.0.0.1 https://example.de/ | grep -q "hAI.SERV"
+            if ! curl -fsk --resolve example.de:443:127.0.0.1 https://example.de/ | grep -q "hAI.SERV"; then cat /etc/nginx/sites-enabled/hserv-example.de.conf; nginx -t; ls -la /etc/hserv/ssl/example.de; curl -skv --resolve example.de:443:127.0.0.1 https://example.de/ 2>&1 | tail -20; exit 1; fi
             curl -sk -v --resolve www.example.de:443:127.0.0.1 https://www.example.de/ -o /dev/null 2>&1 | grep -i "issuer:" | grep -qi pebble
             test "$(curl -s -o /dev/null -w "%{http_code}" -H "Host: example.de" http://127.0.0.1/)" = 301
             echo probe > /var/lib/hserv-acme/.well-known/acme-challenge/probe
