@@ -142,6 +142,7 @@ jobs:
             curl -s -o /dev/null -w "%{http_code}" -H "Host: example.de" http://127.0.0.1/.env | grep -q 40
             echo "--- SSL"
             su -s /bin/sh hserv -c "hserv ssl issue example.de"
+            for i in $(seq 1 25); do curl -fsk --resolve example.de:443:127.0.0.1 https://example.de/ >/dev/null 2>&1 && break; sleep 0.2; done
             curl -fsk --resolve example.de:443:127.0.0.1 https://example.de/ | grep -q "hAI.SERV"
             curl -sk -v --resolve www.example.de:443:127.0.0.1 https://www.example.de/ -o /dev/null 2>&1 | grep -i "issuer:" | grep -qi pebble
             test "$(curl -s -o /dev/null -w "%{http_code}" -H "Host: example.de" http://127.0.0.1/)" = 301
