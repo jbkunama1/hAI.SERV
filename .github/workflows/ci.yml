@@ -85,6 +85,7 @@ jobs:
       - name: install.sh und hserv setup im Container
         run: |
           docker run --rm --network acme -v "$PWD:/src:ro" ${{ matrix.image }} bash -euc '
+            trap "echo \"FEHLER bei: \$BASH_COMMAND\"" ERR
             bash /src/install.sh --local /src/dist
             # Container ohne systemd: Agent selbst starten
             hserv-agent serve -allow-user hserv -instance-file /var/lib/hserv/instance_id &
