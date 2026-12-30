@@ -147,7 +147,7 @@ jobs:
             if ! curl -fsk --resolve example.de:443:127.0.0.1 https://example.de/ | grep -q "hAI.SERV"; then cat /etc/nginx/sites-enabled/hserv-example.de.conf; nginx -t; ls -la /etc/hserv/ssl/example.de; curl -skv --resolve example.de:443:127.0.0.1 https://example.de/ 2>&1 | tail -20; exit 1; fi
             curl -sk -v --resolve www.example.de:443:127.0.0.1 https://www.example.de/ -o /dev/null 2>&1 | grep -i "issuer:" | grep -qi pebble
             CODE=$(curl -s -o /tmp/r.txt -w "%{http_code}" -H "Host: example.de" http://127.0.0.1/ || true); echo "HTTP-Code: $CODE"; head -c 300 /tmp/r.txt; echo
-            test "$CODE" = 301
+            if [ "$CODE" != 301 ]; then ls -la /etc/nginx/sites-enabled/; nginx -T 2>/dev/null | grep -nE "configuration file|listen|server_name|return 301"; ps aux 2>/dev/null | grep -c "nginx: master" || true; cat /run/nginx.pid; exit 1; fi
             echo probe > /var/lib/hserv-acme/.well-known/acme-challenge/probe
             test "$(curl -fs -H "Host: example.de" http://127.0.0.1/.well-known/acme-challenge/probe)" = probe
             test "$(stat -c %a /etc/hserv/ssl/example.de/privkey.pem)" = 600
