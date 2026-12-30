@@ -5,7 +5,7 @@
 **Schlankes, sicheres Hosting-Panel für Debian & Ubuntu – inspiriert von Plesk, ohne Ballast.**
 
 [![CI](https://img.shields.io/github/actions/workflow/status/jbkunama1/hAI.SERV/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white)](https://github.com/jbkunama1/hAI.SERV/actions/workflows/ci.yml)
-![Status](https://img.shields.io/badge/status-sprint%204-orange?style=for-the-badge)
+![Status](https://img.shields.io/badge/status-sprint%206-orange?style=for-the-badge)
 ![Debian](https://img.shields.io/badge/Debian-12%20%7C%2013-A81D33?style=for-the-badge&logo=debian&logoColor=white)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04%20LTS-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)
 ![Go](https://img.shields.io/badge/Backend-Go-00ADD8?style=for-the-badge&logo=go&logoColor=white)
@@ -112,6 +112,39 @@ hserv domain delete example.de --cascade        # mit Subdomains
 | ✅ Prüfung | `nginx -t` und `php-fpm -t` vor jedem Neuladen, bei Fehlern wird alles zurückgenommen |
 | 🗑️ Löschen | Bestätigung per Namenseingabe, Dateien vorher als `.tar.gz` nach `/var/lib/hserv/trash` |
 
+## 🔒 SSL mit Let's Encrypt
+
+```bash
+hserv ssl issue example.de      # Domain (+ www) auf HTTPS umstellen
+hserv ssl panel                 # echtes Zertifikat fürs Panel
+```
+
+| Was | Wie |
+|---|---|
+| 📜 Ausstellung | ACME (RFC 8555) mit HTTP-01 über `/var/lib/hserv-acme`, Zertifikate ECDSA P-256 |
+| 🔁 Verlängerung | Agent prüft zweimal täglich, verlängert 30 Tage vor Ablauf – Sites und Panel |
+| 🌍 nginx | HTTP → HTTPS-Weiterleitung, TLS 1.2/1.3, HSTS; bei Fehler bleibt die alte Konfiguration |
+| 🖥️ Panel | übernimmt das neue Zertifikat ohne Neustart |
+| 🔑 Schlüssel | `/etc/hserv/ssl/<domain>/privkey.pem` mit 0600 |
+
+Im Panel genügt ein Klick auf **SSL aktivieren** in der Domainliste. Wildcard-Zertifikate per DNS-01 folgen mit der DNS-Verwaltung.
+
+## 🗄️ Datenbanken
+
+```bash
+hserv db add shop --site example.de                 # MariaDB, Zufallspasswort
+hserv db add app --engine postgresql
+hserv db passwd shop                                # neues Passwort
+hserv db delete shop                                # erst sichern, dann löschen
+```
+
+| Schutz | Umsetzung |
+|---|---|
+| ✍️ Namen | `[a-z][a-z0-9_]{2,31}`, Systemnamen wie `mysql` oder `postgres` gesperrt |
+| 🔑 Passwörter | 24 Zeichen zufällig oder eigenes (16–128 Zeichen, ohne Anführungszeichen); werden nirgends gespeichert und nur einmal angezeigt |
+| 🔐 Rechte | Benutzer sieht nur seine eigene Datenbank, Zugriff nur über localhost |
+| 🧯 Löschen | Dump nach `/var/lib/hserv/trash` – schlägt er fehl, wird nichts gelöscht |
+
 ## 🗺️ Roadmap
 
 | Phase | Inhalt | Status |
@@ -120,8 +153,8 @@ hserv domain delete example.de --cascade        # mit Subdomains
 | 1 | CI, Go-Grundgerüst, root-Agent mit Unix-Socket | ✅ |
 | 2 | Installer, Setup-Assistent, Login + 2FA, TLS | ✅ |
 | 3 | Domains & Subdomains (nginx, PHP-FPM, Systemnutzer) | ✅ |
-| 4 | SSL mit Let's Encrypt | ⏳ |
-| 5 | Datenbanken | ⏳ |
+| 4 | SSL mit Let's Encrypt | ✅ |
+| 5 | Datenbanken | ✅ |
 | 6 | Mailserver komplett | ⏳ |
 | 7 | Backups, Monitoring, Updates | ⏳ |
 | 8 | DNS-Dienst frei wählbar, eigener Nameserver | ⏳ |
