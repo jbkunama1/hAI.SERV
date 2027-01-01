@@ -56,6 +56,9 @@ type Manager struct {
 	StatePath string
 	Run       packages.Runner
 	Now       func() time.Time
+	// InUse meldet, ob eine Domain noch von einem anderen Modul (z. B. Mail)
+	// benutzt wird; dann wird das Löschen abgelehnt.
+	InUse func(name string) error
 
 	mu sync.Mutex
 }
@@ -497,6 +500,11 @@ func (m *Manager) Delete(ctx context.Context, name string, cascade bool) ([]stri
 	}
 	if len(children) > 0 && !cascade {
 		return nil, ErrHasChildren
+	}
+	if m.InUse != nil {
+		if err := m.InUse(name); err != nil {
+			return nil, err
+		}
 	}
 	stamp := m.now().UTC().Format("20060102-150405")
 	trash := "/var/lib/hserv/trash"

@@ -84,6 +84,7 @@ var (
 	ErrBadPassword   = errors.New("Passwort: 12–128 Zeichen, ohne Doppelpunkt und Zeilenumbruch")
 	ErrBadQuota      = errors.New("Quota: 0 (unbegrenzt) bis 102400 MB")
 	ErrNoMail        = errors.New("Mailserver ist nicht installiert (Komponente mail)")
+	ErrMailEnabled   = errors.New("Mail ist für diese Domain noch eingeschaltet – zuerst Postfächer löschen und Mail ausschalten")
 )
 
 var localRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9._+-]{0,62}[a-z0-9])?$`)
@@ -478,14 +479,15 @@ func clone(s State) State {
 
 // EnableDomain schaltet Mail für eine Domain ein und erzeugt den DKIM-Schlüssel.
 func (m *Manager) EnableDomain(ctx context.Context, name string) (Domain, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	// Sites vor dem eigenen Lock abfragen (gleiche Lock-Reihenfolge wie Delete → InUse).
 	if m.Sites != nil {
 		s, err := m.Sites.Get(name)
 		if err != nil || s.Parent != "" {
 			return Domain{}, ErrNoSite
 		}
 	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	s, err := m.load()
 	if err != nil {
 		return Domain{}, err
@@ -819,4 +821,19 @@ func (m *Manager) DeleteAlias(ctx context.Context, src string) error {
 	old := clone(s)
 	delete(s.Aliases, src)
 	return m.commit(ctx, old, s)
+}
+
+// InUse liefert einen Fehler, solange Mail für die Domain eingeschaltet ist.
+// Der Sites-Manager ruft das vor dem Löschen einer Domain auf.
+func (m *Manager) InUse(name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, err := m.load()
+	if err != nil {
+		return err
+	}
+	if _, ok := s.Domains[name]; ok {
+		return ErrMailEnabled
+	}
+	return nil
 }

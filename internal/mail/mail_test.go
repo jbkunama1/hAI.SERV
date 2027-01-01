@@ -193,3 +193,10 @@ func TestDKIMAndDNS(t *testing.T) {
 		t.Fatalf("doppelt: %v", err)
 	}
 }
+
+func TestInUse(t *testing.T) {
+	m, _ := newM(t)
+	if !errors.Is(m.InUse("a.de"), ErrMailEnabled) || m.InUse("b.de") != nil {
+		t.Fatal("InUse falsch")
+	}
+}

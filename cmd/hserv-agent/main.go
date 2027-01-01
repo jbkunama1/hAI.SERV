@@ -103,7 +103,9 @@ func serve(args []string) {
 	}}
 	ssl.Register(s, sslSvc)
 	dbs.Register(s, &dbs.Manager{StatePath: "/var/lib/hserv/databases.json", Run: packages.ExecRunner})
-	mail.Register(s, &mail.Manager{StatePath: "/var/lib/hserv/mail.json", ConfigPath: *cfgFile, Sites: sm, Run: packages.ExecRunner})
+	mm := &mail.Manager{StatePath: "/var/lib/hserv/mail.json", ConfigPath: *cfgFile, Sites: sm, Run: packages.ExecRunner}
+	sm.InUse = mm.InUse
+	mail.Register(s, mm)
 	s.MustRegisterRoot("packages.install", func(ctx context.Context, p map[string]string) (map[string]string, error) {
 		comps, err := packages.Parse(p["components"])
 		if err != nil {
