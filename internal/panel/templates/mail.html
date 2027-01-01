@@ -1,0 +1,89 @@
+{{template "top" .}}
+{{if index .Data "Msg"}}<p class="ok" role="status">{{index .Data "Msg"}}</p>{{end}}
+{{with index .Data "Secret"}}
+<div class="secretbox">
+  <strong>🔑 Zugangsdaten – nur jetzt sichtbar, bitte notieren</strong>
+  <dl><dt>Adresse / Benutzer</dt><dd class="mono">{{.Address}}</dd><dt>Passwort</dt><dd class="mono">{{.Password}}</dd>
+  <dt>IMAP</dt><dd class="mono">Port 993 (SSL/TLS)</dd><dt>SMTP</dt><dd class="mono">Port 587 (STARTTLS) oder 465 (SSL/TLS)</dd></dl>
+</div>
+{{end}}
+{{$csrf := .CSRF}}
+{{if not (index .Data "Installed")}}
+<p class="hint">Der Mailserver ist nicht installiert. Mit <code>sudo hserv setup --force</code> die Komponente „mail“ wählen.</p>
+{{else}}
+<h2>🌐 Maildomains</h2>
+{{range index .Data "Domains"}}
+<details class="card"><summary><strong>{{.Name}}</strong> – DNS-Einträge anzeigen</summary>
+  <table class="list"><thead><tr><th>Name</th><th>Typ</th><th>Wert</th></tr></thead><tbody>
+  {{range .Records}}<tr><td class="mono">{{.Name}}</td><td>{{.Type}}</td><td class="mono wrap">{{.Value}}</td></tr>{{end}}
+  </tbody></table>
+  <details><summary>Mail ausschalten</summary>
+    <form method="post" action="/mail/disable" class="danger">
+      <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="domain" value="{{.Name}}">
+      <label>Zur Bestätigung „{{.Name}}“ eintippen<input name="confirm" autocomplete="off" required></label>
+      <button type="submit" class="danger">Ausschalten</button>
+    </form>
+  </details>
+</details>
+{{else}}<p class="hint">Noch keine Maildomain.</p>{{end}}
+{{with index .Data "Free"}}
+<form method="post" action="/mail/enable" class="inline">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label>Mail einschalten für<select name="domain">{{range .}}<option>{{.}}</option>{{end}}</select></label>
+  <button type="submit">Einschalten</button>
+</form>
+{{end}}
+
+{{if index .Data "Domains"}}
+<h2>📬 Postfächer</h2>
+{{with index .Data "Boxes"}}
+<table class="list"><thead><tr><th>Adresse</th><th>Quota</th><th></th></tr></thead><tbody>
+{{range .}}
+<tr><td class="mono">{{.Address}}</td>
+  <td><form method="post" action="/mail/box/quota" class="inline">
+    <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="address" value="{{.Address}}">
+    <input name="quota" type="number" min="0" max="102400" value="{{.QuotaMB}}" aria-label="Quota in MB" class="num"> MB
+    <button type="submit" class="small">Ändern</button></form></td>
+  <td><form method="post" action="/mail/box/passwd" class="inline">
+    <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="address" value="{{.Address}}">
+    <button type="submit" class="small">Neues Passwort</button></form>
+    <details><summary>Löschen</summary>
+      <form method="post" action="/mail/box/delete" class="danger">
+        <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="address" value="{{.Address}}">
+        <label>Zur Bestätigung „{{.Address}}“ eintippen<input name="confirm" autocomplete="off" required></label>
+        <button type="submit" class="danger">Archivieren und löschen</button>
+      </form>
+    </details></td></tr>
+{{end}}
+</tbody></table>
+{{else}}<p class="hint">Noch keine Postfächer.</p>{{end}}
+<form method="post" action="/mail/box/add">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label>Adresse<input name="local" placeholder="info" required pattern="[a-z0-9._+\-]{1,64}" autocomplete="off"></label>
+  <label>@<select name="domain">{{range index $.Data "Domains"}}<option>{{.Name}}</option>{{end}}</select></label>
+  <label>Quota in MB (0 = unbegrenzt)<input name="quota" type="number" min="0" max="102400" value="1024"></label>
+  <label>Passwort (leer = sicheres Zufallspasswort)<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password"></label>
+  <button type="submit">Postfach anlegen</button>
+</form>
+
+<h2>↪️ Weiterleitungen</h2>
+{{with index .Data "Aliases"}}
+<table class="list"><thead><tr><th>Adresse</th><th>Ziele</th><th></th></tr></thead><tbody>
+{{range .}}
+<tr><td class="mono">{{.Source}}</td><td class="mono wrap">{{range $i, $t := .Targets}}{{if $i}}, {{end}}{{$t}}{{end}}</td>
+  <td><form method="post" action="/mail/alias/delete" class="inline">
+    <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="source" value="{{.Source}}">
+    <button type="submit" class="small danger">Löschen</button></form></td></tr>
+{{end}}
+</tbody></table>
+{{else}}<p class="hint">Noch keine Weiterleitungen.</p>{{end}}
+<form method="post" action="/mail/alias/set">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label>Adresse<input name="local" placeholder="kontakt" required pattern="[a-z0-9._+\-]{1,64}" autocomplete="off"></label>
+  <label>@<select name="domain">{{range index $.Data "Domains"}}<option>{{.Name}}</option>{{end}}</select></label>
+  <label>Ziele (durch Komma getrennt)<input name="targets" placeholder="info@example.de, extern@example.org" required></label>
+  <button type="submit">Weiterleitung speichern</button>
+</form>
+{{end}}
+{{end}}
+{{template "bottom" .}}

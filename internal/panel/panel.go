@@ -47,8 +47,10 @@ type Server struct {
 	SSL SSL
 	// DBs verwaltet Datenbanken.
 	DBs Databases
-	Log *slog.Logger
-	Now func() time.Time
+	// Mail verwaltet Maildomains, Postfächer und Weiterleitungen.
+	Mail Mail
+	Log  *slog.Logger
+	Now  func() time.Time
 
 	tpl      *template.Template
 	sessions *sessionStore
@@ -89,6 +91,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /databases/add", s.need(stageAuth, s.dbAdd))
 	mux.HandleFunc("POST /databases/password", s.need(stageAuth, s.dbPassword))
 	mux.HandleFunc("POST /databases/delete", s.need(stageAuth, s.dbDelete))
+	mux.HandleFunc("GET /mail", s.need(stageAuth, s.mailGet))
+	mux.HandleFunc("POST /mail/enable", s.need(stageAuth, s.mailEnable))
+	mux.HandleFunc("POST /mail/disable", s.need(stageAuth, s.mailDisable))
+	mux.HandleFunc("POST /mail/box/add", s.need(stageAuth, s.mailBoxAdd))
+	mux.HandleFunc("POST /mail/box/passwd", s.need(stageAuth, s.mailBoxPasswd))
+	mux.HandleFunc("POST /mail/box/quota", s.need(stageAuth, s.mailBoxQuota))
+	mux.HandleFunc("POST /mail/box/delete", s.need(stageAuth, s.mailBoxDelete))
+	mux.HandleFunc("POST /mail/alias/set", s.need(stageAuth, s.mailAliasSet))
+	mux.HandleFunc("POST /mail/alias/delete", s.need(stageAuth, s.mailAliasDelete))
 	mux.HandleFunc("GET /{$}", s.need(stageAuth, s.dashboard))
 	mux.HandleFunc("GET /healthz", s.healthz)
 	return securityHeaders(s.checkOrigin(mux))

@@ -180,6 +180,43 @@ jobs:
             grep -q 777 /var/lib/hserv/trash/db-postgresql-appdb-*.sql
             if PGPASSWORD="$PGPW" psql -h 127.0.0.1 -U appdb -d postgres -c "SELECT 1" 2>/dev/null; then echo "FEHLER: Rolle noch da"; exit 1; fi
 
+            echo "--- Mail"
+            su -s /bin/sh hserv -c "hserv mail enable example.de"
+            mkdir -p /run/rspamd && chown _rspamd:_rspamd /run/rspamd
+            rspamd -u _rspamd -g _rspamd
+            for i in $(seq 1 50); do (echo > /dev/tcp/127.0.0.1/11332) 2>/dev/null && break; sleep 0.2; done
+            hserv mail dns example.de
+            hserv mail dns example.de | grep -q "v=DKIM1"
+            test "$(stat -c %a:%G /var/lib/rspamd/dkim/example.de.hserv.key)" = 640:_rspamd
+            MPW=$(su -s /bin/sh hserv -c "hserv mail box add info@example.de --quota 50" | sed -n "s/  Passwort: //p")
+            test -n "$MPW"
+            if grep -rqsF "$MPW" /var/lib/hserv /etc/hserv /etc/dovecot /etc/postfix; then echo "FEHLER: Mail-Passwort im Klartext"; exit 1; fi
+            test "$(stat -c %a:%G /etc/dovecot/hserv-users)" = 640:dovecot
+            su -s /bin/sh hserv -c "hserv mail alias set kontakt@example.de info@example.de"
+            hserv mail list
+            printf "From: info@example.de\r\nTo: kontakt@example.de\r\nSubject: Test\r\n\r\nHallo hAI.SERV\r\n" > /tmp/m.eml
+            curl -fsS -k --ssl-reqd --url smtp://127.0.0.1:587 --user "info@example.de:$MPW" --mail-from info@example.de --mail-rcpt kontakt@example.de -T /tmp/m.eml
+            if curl -fsS -k --ssl-reqd --url smtp://127.0.0.1:587 --user "info@example.de:falsch-falsch-1" --mail-from info@example.de --mail-rcpt kontakt@example.de -T /tmp/m.eml 2>/dev/null; then echo "FEHLER: falsches Passwort akzeptiert"; exit 1; fi
+            if curl -fsS -k --ssl-reqd --url smtp://127.0.0.1:587 --user "info@example.de:$MPW" --mail-from chef@example.de --mail-rcpt kontakt@example.de -T /tmp/m.eml 2>/dev/null; then echo "FEHLER: fremder Absender akzeptiert"; exit 1; fi
+            for i in $(seq 1 100); do ls /var/vmail/example.de/info/Maildir/new/* >/dev/null 2>&1 && break; sleep 0.2; done
+            F=$(ls /var/vmail/example.de/info/Maildir/new/* | head -1)
+            grep -q "Hallo hAI.SERV" "$F"
+            grep -q "^DKIM-Signature:" "$F"
+            grep -q "s=hserv" "$F"
+            curl -fsS -k --user "info@example.de:$MPW" "imaps://127.0.0.1/INBOX" -X "SEARCH ALL" | grep -q "SEARCH 1"
+            if curl -fsS -k --user "info@example.de:falsch-falsch-1" "imaps://127.0.0.1/INBOX" -X "SEARCH ALL" 2>/dev/null; then echo "FEHLER: IMAP mit falschem Passwort"; exit 1; fi
+            su -s /bin/sh hserv -c "hserv mail box quota info@example.de --quota 100"
+            grep -q "storage=100M" /etc/dovecot/hserv-users
+            MPW2=$(su -s /bin/sh hserv -c "hserv mail box passwd info@example.de" | sed -n "s/.*: //p")
+            curl -fsS -k --user "info@example.de:$MPW2" "imaps://127.0.0.1/INBOX" -X "SEARCH ALL" | grep -q "SEARCH 1"
+            if curl -fsS -k --user "info@example.de:$MPW" "imaps://127.0.0.1/INBOX" -X "SEARCH ALL" 2>/dev/null; then echo "FEHLER: altes Mail-Passwort gilt noch"; exit 1; fi
+            if su -s /bin/sh hserv -c "hserv mail disable example.de" 2>/dev/null; then echo "FEHLER: Maildomain mit Postfach ausgeschaltet"; exit 1; fi
+            su -s /bin/sh hserv -c "hserv mail alias delete kontakt@example.de"
+            su -s /bin/sh hserv -c "hserv mail box delete info@example.de"
+            ls /var/lib/hserv/trash/mail-info@example.de-*.tar.gz
+            test ! -e /var/vmail/example.de/info
+            su -s /bin/sh hserv -c "hserv mail disable example.de"
+
             if su -s /bin/sh hserv -c "hserv domain delete example.de" 2>/dev/null; then echo "FEHLER: ohne cascade gelöscht"; exit 1; fi
             su -s /bin/sh hserv -c "hserv domain delete example.de --cascade"
             test ! -e /var/www/example.de

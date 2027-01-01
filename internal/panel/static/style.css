@@ -48,3 +48,7 @@ button.small{margin:0;width:auto;padding:.3rem .6rem;font-size:.8rem}
 .secretbox dl{display:grid;grid-template-columns:max-content 1fr;gap:.3rem 1rem;margin:.6rem 0 0}
 .secretbox dt{color:var(--mut)}
 .secretbox dd{margin:0;word-break:break-all}
+
+.wrap { word-break: break-all; }
+input.num { width: 7em; }
+details.card { margin: .6rem 0; padding: .6rem .8rem; border: 1px solid var(--border, #ccc); border-radius: 8px; }
