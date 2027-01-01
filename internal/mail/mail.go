@@ -437,11 +437,12 @@ func (m *Manager) activate(ctx context.Context) error {
 		if err := m.cmd(ctx, "postfix", "reload"); err != nil {
 			return err
 		}
-	} else if err := m.cmd(ctx, "postfix", "start"); err != nil {
+	} else if err := m.cmd(ctx, "sh", "-c", "postfix start </dev/null >/dev/null 2>&1"); err != nil {
 		return err
 	}
 	if m.cmd(ctx, "doveadm", "reload") != nil {
-		return m.cmd(ctx, "dovecot")
+		// Ausgabe umleiten, sonst wartet der Runner auf die offene Pipe des Daemons.
+		return m.cmd(ctx, "sh", "-c", "dovecot </dev/null >/dev/null 2>&1")
 	}
 	return nil
 }

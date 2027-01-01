@@ -42,9 +42,9 @@ Nicht drin: Windows, Apache, Reseller-Abrechnung, WordPress-Toolkit, Docker-Verw
 |---|---|---|
 | Backend | Go (eine statische Binary) | einfach zu installieren, schnell, sicher |
 | UI | SvelteKit, statisch eingebettet in die Binary | keine Node-Laufzeit auf dem Server |
-| Zustand | SQLite (WAL) | kein extra DB-Dienst fürs Panel |
+| Zustand | JSON-Dateien je Modul, atomar geschrieben, nur der Agent schreibt | kein extra DB-Dienst, reicht für die Größenordnung (siehe Entscheidung 5) |
 | Webserver | nginx + PHP-FPM je Site mit eigenem Systemnutzer | Isolation, Standard |
-| Mail | Postfix + Dovecot (virtuelle Nutzer aus SQLite) + Rspamd (DKIM, Spam) + Roundcube | moderner Standard |
+| Mail | Postfix + Dovecot (virtuelle Nutzer aus erzeugten Map- und passwd-Dateien) + Rspamd (DKIM, Spam) + SnappyMail | schlank, Standard, Webmail ohne Datenbank |
 | SSL | ACME über `lego` als Bibliothek, DNS-01 über den gewählten DNS-Dienst | Wildcards, kein Port-80-Zwang |
 | DNS | Provider-Modell, im Panel je Instanz und Domain wählbar (eigener Nameserver mit PowerDNS, Cloudflare, IONOS, weitere als Plugin) | Daniel legt den DNS-Dienst selbst in hAI.SERV fest |
 | Firewall | nftables + Fail2ban | Debian-Standard |
@@ -92,4 +92,11 @@ Test-Umgebung: CI startet Debian-12- und Ubuntu-24.04-Container bzw. VMs für In
 2. Rollen: v1.0 nur Admin. Das Datenmodell hat aber schon `owner` und Rollen, damit Kunden später ohne Umbau kommen.
 3. Sync zwischen Instanzen (später): Kopplung per mTLS, Abgleich von Domains, DNS-Zonen, Mailkonten und Zertifikaten als versioniertes Event-Log. Modi „Spiegel“ (Standby) und „Verteilt“ (jede Domain gehört genau einer Instanz). Ab Sprint 1 bekommt jede Instanz eine `instance_id`, jede Änderung landet im `audit_log`.
 4. Lizenz: MIT.
+
+## 9. Entscheidungen Sprint 6 (01.01.2027)
+
+5. Kein Umstieg auf SQLite: Der Zustand bleibt in JSON-Dateien, Postfix und Dovecot lesen daraus erzeugte Hash-Maps und eine passwd-Datei. Vorteil: keine SQL-Anbindung in Postfix/Dovecot, einfach prüfbar, Rollback durch Neuschreiben. Bei deutlich mehr Datensätzen wird neu entschieden.
+6. Grundsatz: Plesk wird funktional nachgebaut, nicht mit denselben Programmen. Für jede Komponente werden Alternativen geprüft und die schlankere bei gleicher Qualität gewählt.
+7. Webmail: SnappyMail statt Roundcube (keine Datenbank, klein, PGP und Sieve eingebaut). Kandidat für später: Golub (Go, ohne PHP).
+8. Domains mit eingeschalteter Mail lassen sich nicht löschen; erst Postfächer löschen und Mail ausschalten.
 

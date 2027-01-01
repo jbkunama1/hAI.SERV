@@ -29,7 +29,7 @@
 | Bereich | Funktionen |
 |---|---|
 | 🌐 **Domains** | Domains anlegen, löschen, Subdomains, Aliase, Weiterleitungen, PHP-Version je Site |
-| 📬 **Mail** | Postfächer, Aliase, Weiterleitungen, Quota, DKIM/SPF/DMARC, Rspamd, Webmail (Roundcube), Autoconfig |
+| 📬 **Mail** | Postfächer, Aliase, Weiterleitungen, Quota, DKIM/SPF/DMARC, Rspamd, Webmail (SnappyMail, folgt), Autoconfig |
 | 🔒 **SSL** | Let's Encrypt automatisch (HTTP-01 & DNS-01 via Cloudflare), Wildcards, eigene Zertifikate, Auto-Renew |
 | 🗄️ **Datenbanken** | MariaDB & PostgreSQL: DBs und Nutzer anlegen, Passwörter, Rechte, Dump/Restore |
 | 🛡️ **Sicherheit** | 2FA, Fail2ban, nftables, Rollen (Admin/Kunde), Audit-Log, keine Root-Web-Prozesse |
@@ -42,7 +42,7 @@ flowchart LR
   B[🖥️ Browser<br/>SvelteKit UI] -->|HTTPS :8443| P[🔐 hserv-panel<br/>Go API, ohne root]
   C[⌨️ hserv CLI] --> P
   P -->|Unix-Socket, signierte Jobs| A[🛠️ hserv-agent<br/>root, Whitelist-Aktionen]
-  P --- DB[(SQLite<br/>Zustand)]
+  P --- DB[(JSON-Zustand<br/>atomar)]
   A --> N[nginx + PHP-FPM]
   A --> M[Postfix · Dovecot · Rspamd]
   A --> S[ACME / Zertifikate]
@@ -145,6 +145,31 @@ hserv db delete shop                                # erst sichern, dann lösche
 | 🔐 Rechte | Benutzer sieht nur seine eigene Datenbank, Zugriff nur über localhost |
 | 🧯 Löschen | Dump nach `/var/lib/hserv/trash` – schlägt er fehl, wird nichts gelöscht |
 
+## 📬 E-Mail
+
+Postfix (SMTP), Dovecot (IMAP/POP3, LMTP, Quota, Sieve) und Rspamd (Spamfilter, DKIM-Signatur). Alles im Panel unter **E-Mail** oder per CLI:
+
+```bash
+hserv mail enable example.de                        # Mail einschalten, DKIM-Schlüssel erzeugen
+hserv mail dns example.de                           # MX, SPF, DKIM, DMARC, Autoconfig zum Eintragen
+hserv mail box add info@example.de --quota 1024     # Postfach, Zufallspasswort
+hserv mail box passwd info@example.de               # neues Passwort
+hserv mail box quota info@example.de --quota 2048
+hserv mail alias set kontakt@example.de info@example.de extern@example.org
+hserv mail box delete info@example.de               # erst archivieren, dann löschen
+hserv mail disable example.de
+```
+
+| Schutz | Umsetzung |
+|---|---|
+| 🔑 Passwörter | nur als bcrypt-Hash gespeichert, einmal angezeigt |
+| ✉️ Versand | nur nach Anmeldung (Port 587 STARTTLS / 465 TLS), nur mit eigener Adresse oder eigenem Alias |
+| ✍️ DKIM | RSA 2048, Selektor `hserv`, Signatur durch Rspamd |
+| 🧯 Änderungen | `postfix check` und `doveconf` vor jedem Neuladen, bei Fehler Rollback |
+| 🗑️ Löschen | Postfach als `.tar.gz` nach `/var/lib/hserv/trash`; Domains mit aktiver Mail lassen sich nicht löschen |
+
+🔜 Webmail: **SnappyMail** (schlank, ohne Datenbank) statt Roundcube, als eigener Schritt 6a.
+
 ## 🗺️ Roadmap
 
 | Phase | Inhalt | Status |
@@ -155,7 +180,8 @@ hserv db delete shop                                # erst sichern, dann lösche
 | 3 | Domains & Subdomains (nginx, PHP-FPM, Systemnutzer) | ✅ |
 | 4 | SSL mit Let's Encrypt | ✅ |
 | 5 | Datenbanken | ✅ |
-| 6 | Mailserver komplett | ⏳ |
+| 6 | Mailserver (Postfix, Dovecot, Rspamd, DKIM) | ✅ |
+| 6a | Webmail SnappyMail | ⏳ |
 | 7 | Backups, Monitoring, Updates | ⏳ |
 | 8 | DNS-Dienst frei wählbar, eigener Nameserver | ⏳ |
 | 9 | Rollen & Sync zwischen Instanzen | 💡 |
