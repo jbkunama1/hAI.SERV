@@ -121,7 +121,7 @@ func TestIssuePanel(t *testing.T) {
 	if _, err := NotAfter(s.p(PanelCert)); err != nil {
 		t.Fatal(err)
 	}
-	snip, _ := os.ReadFile(s.p(panelSnippet))
+	snip, _ := os.ReadFile(s.p(PanelSnippet))
 	if !strings.Contains(string(snip), "server_name panel.example.de;") {
 		t.Fatal(string(snip))
 	}

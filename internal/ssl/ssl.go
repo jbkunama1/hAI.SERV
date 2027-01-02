@@ -282,7 +282,17 @@ func (s *Service) IssueSite(ctx context.Context, name string) (time.Time, error)
 
 // --- Panel ------------------------------------------------------------------
 
-const panelSnippet = "/etc/nginx/sites-enabled/hserv-panel-acme.conf"
+// PanelSnippet beantwortet die ACME-Prüfung für den Hostnamen, solange kein
+// anderer vhost (eigene Site oder Webmail) dafür zuständig ist.
+const PanelSnippet = "/etc/nginx/sites-enabled/hserv-panel-acme.conf"
+
+// WebmailVhost ist der aktive vhost des Webmails; er beantwortet die ACME-Prüfung selbst.
+const WebmailVhost = "/etc/nginx/sites-enabled/hserv-webmail.conf"
+
+// PanelSnippetContent liefert den nginx-Eintrag für die ACME-Prüfung des Hostnamens.
+func PanelSnippetContent(host string) string {
+	return fmt.Sprintf("# Verwaltet von hAI.SERV\nserver {\n    listen 80;\n    listen [::]:80;\n    server_name %s;\n    location ^~ /.well-known/acme-challenge/ {\n        root %s;\n        default_type text/plain;\n    }\n    location / {\n        return 404;\n    }\n}\n", host, sites.ACMEWebroot)
+}
 
 // IssuePanel holt ein Zertifikat für den Hostnamen des Panels.
 func (s *Service) IssuePanel(ctx context.Context, gid int) (time.Time, error) {
@@ -296,17 +306,18 @@ func (s *Service) IssuePanel(ctx context.Context, gid int) (time.Time, error) {
 		return time.Time{}, err
 	}
 	// Ist der Hostname keine eigene Site, beantwortet ein kleiner nginx-Eintrag die Prüfung.
-	if _, err := s.Sites.Get(c.Hostname); err != nil {
-		snip := fmt.Sprintf("# Verwaltet von hAI.SERV\nserver {\n    listen 80;\n    listen [::]:80;\n    server_name %s;\n    location ^~ /.well-known/acme-challenge/ {\n        root %s;\n        default_type text/plain;\n    }\n    location / {\n        return 404;\n    }\n}\n", c.Hostname, sites.ACMEWebroot)
-		if err := os.MkdirAll(filepath.Dir(s.p(panelSnippet)), 0o755); err != nil {
+	_, webmailErr := os.Lstat(s.p(WebmailVhost))
+	if _, err := s.Sites.Get(c.Hostname); err != nil && webmailErr != nil {
+		snip := PanelSnippetContent(c.Hostname)
+		if err := os.MkdirAll(filepath.Dir(s.p(PanelSnippet)), 0o755); err != nil {
 			return time.Time{}, err
 		}
-		if err := os.WriteFile(s.p(panelSnippet), []byte(snip), 0o644); err != nil {
+		if err := os.WriteFile(s.p(PanelSnippet), []byte(snip), 0o644); err != nil {
 			return time.Time{}, err
 		}
 		if s.Reload != nil {
 			if err := s.Reload(ctx); err != nil {
-				os.Remove(s.p(panelSnippet))
+				os.Remove(s.p(PanelSnippet))
 				return time.Time{}, err
 			}
 		}

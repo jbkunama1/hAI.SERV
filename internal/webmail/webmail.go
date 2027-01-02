@@ -27,6 +27,7 @@ import (
 	"github.com/jbkunama1/hAI.SERV/internal/config"
 	"github.com/jbkunama1/hAI.SERV/internal/packages"
 	"github.com/jbkunama1/hAI.SERV/internal/sites"
+	"github.com/jbkunama1/hAI.SERV/internal/ssl"
 )
 
 // Fest hinterlegte SnappyMail-Version.
@@ -161,7 +162,7 @@ func (m *Manager) installed() bool {
 }
 
 func vhostPath() string    { return "/etc/nginx/sites-available/hserv-" + Name + ".conf" }
-func sitesEnabled() string { return "/etc/nginx/sites-enabled/hserv-" + Name + ".conf" }
+func sitesEnabled() string { return ssl.WebmailVhost }
 func poolPath(php string) string {
 	return "/etc/php/" + php + "/fpm/pool.d/hserv-" + Name + ".conf"
 }
@@ -275,6 +276,8 @@ func (m *Manager) Install(ctx context.Context) (Status, error) {
 	if err := os.WriteFile(m.p(vhostPath()), vhost.Bytes(), 0o644); err != nil {
 		return Status{}, err
 	}
+	// Der Webmail-vhost übernimmt Port 80 für den Hostnamen (inkl. ACME-Prüfung).
+	_ = os.Remove(m.p(ssl.PanelSnippet))
 	_ = os.Remove(m.p(sitesEnabled()))
 	if err := os.Symlink(vhostPath(), m.p(sitesEnabled())); err != nil {
 		return Status{}, err
@@ -303,6 +306,12 @@ func (m *Manager) Remove(ctx context.Context) error {
 	_ = os.Remove(m.p(sitesEnabled()))
 	_ = os.Remove(m.p(vhostPath()))
 	_ = os.Remove(m.p(poolPath(php)))
+	// Panel-Zertifikat vorhanden: ACME-Eintrag für Verlängerungen wiederherstellen.
+	if c, err := m.config(); err == nil {
+		if _, err := os.Stat(m.p(ssl.PanelCert)); err == nil {
+			_ = os.WriteFile(m.p(ssl.PanelSnippet), []byte(ssl.PanelSnippetContent(c.Hostname)), 0o644)
+		}
+	}
 	return m.Sites.Activate(ctx, php, true)
 }
 
