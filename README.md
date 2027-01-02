@@ -29,7 +29,7 @@
 | Bereich | Funktionen |
 |---|---|
 | 🌐 **Domains** | Domains anlegen, löschen, Subdomains, Aliase, Weiterleitungen, PHP-Version je Site |
-| 📬 **Mail** | Postfächer, Aliase, Weiterleitungen, Quota, DKIM/SPF/DMARC, Rspamd, Webmail (SnappyMail, folgt), Autoconfig |
+| 📬 **Mail** | Postfächer, Aliase, Weiterleitungen, Quota, DKIM/SPF/DMARC, Rspamd, Webmail (SnappyMail), Autoconfig |
 | 🔒 **SSL** | Let's Encrypt automatisch (HTTP-01 & DNS-01 via Cloudflare), Wildcards, eigene Zertifikate, Auto-Renew |
 | 🗄️ **Datenbanken** | MariaDB & PostgreSQL: DBs und Nutzer anlegen, Passwörter, Rechte, Dump/Restore |
 | 🛡️ **Sicherheit** | 2FA, Fail2ban, nftables, Rollen (Admin/Kunde), Audit-Log, keine Root-Web-Prozesse |
@@ -168,7 +168,15 @@ hserv mail disable example.de
 | 🧯 Änderungen | `postfix check` und `doveconf` vor jedem Neuladen, bei Fehler Rollback |
 | 🗑️ Löschen | Postfach als `.tar.gz` nach `/var/lib/hserv/trash`; Domains mit aktiver Mail lassen sich nicht löschen |
 
-🔜 Webmail: **SnappyMail** (schlank, ohne Datenbank) statt Roundcube, als eigener Schritt 6a.
+### 🌍 Webmail (SnappyMail)
+
+```bash
+hserv webmail install     # SnappyMail 3.3.3 laden (SHA256 geprüft) und einrichten
+hserv webmail status
+hserv webmail remove      # abschalten, Einstellungen bleiben erhalten
+```
+
+Erreichbar unter `https://<hostname>/` (Zertifikat des Panels bzw. selbstsigniert), Anmeldung mit E-Mail-Adresse und Postfach-Passwort. SnappyMail statt Roundcube: keine Datenbank, klein, PGP und Sieve-Filter eingebaut. Code schreibgeschützt unter `/usr/share/hserv-webmail`, Daten unter `/var/lib/hserv-webmail`, eigener PHP-Pool als Benutzer `hserv-webmail`, Admin-Oberfläche von SnappyMail abgeschaltet.
 
 ## 🗺️ Roadmap
 
@@ -181,7 +189,7 @@ hserv mail disable example.de
 | 4 | SSL mit Let's Encrypt | ✅ |
 | 5 | Datenbanken | ✅ |
 | 6 | Mailserver (Postfix, Dovecot, Rspamd, DKIM) | ✅ |
-| 6a | Webmail SnappyMail | ⏳ |
+| 6a | Webmail SnappyMail | ✅ |
 | 7 | Backups, Monitoring, Updates | ⏳ |
 | 8 | DNS-Dienst frei wählbar, eigener Nameserver | ⏳ |
 | 9 | Rollen & Sync zwischen Instanzen | 💡 |

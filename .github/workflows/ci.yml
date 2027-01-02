@@ -231,9 +231,9 @@ jobs:
             echo "Token: ${#TOK} Zeichen"
             R=$($WM -g --data-urlencode "Action=Login" --data-urlencode "Email=info@example.de" --data-urlencode "Password=$MPW2" --data-urlencode "XToken=$TOK" "https://server.example.de/?/Json/&q[]=/0/")
             echo "$R" | head -c 300; echo
-            echo "$R" | grep -q "\"Result\":true"
+            echo "$R" | grep -q "\"Auth\":true"
             R=$($WM -g --data-urlencode "Action=Login" --data-urlencode "Email=info@example.de" --data-urlencode "Password=falsch-falsch-1" --data-urlencode "XToken=$TOK" "https://server.example.de/?/Json/&q[]=/0/")
-            if echo "$R" | grep -q "\"Result\":true"; then echo "FEHLER: Webmail mit falschem Passwort"; exit 1; fi
+            if echo "$R" | grep -q "\"Auth\":true"; then echo "FEHLER: Webmail mit falschem Passwort"; exit 1; fi
             su -s /bin/sh hserv -c "hserv webmail remove"
             test -e /etc/nginx/sites-enabled/hserv-panel-acme.conf
             if curl -sk --max-time 10 --resolve server.example.de:443:127.0.0.1 https://server.example.de/ 2>/dev/null | grep -qi snappymail; then echo "FEHLER: Webmail noch aktiv"; exit 1; fi
