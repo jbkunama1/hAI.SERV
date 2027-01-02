@@ -49,8 +49,10 @@ type Server struct {
 	DBs Databases
 	// Mail verwaltet Maildomains, Postfächer und Weiterleitungen.
 	Mail Mail
-	Log  *slog.Logger
-	Now  func() time.Time
+	// Webmail installiert SnappyMail.
+	Webmail Webmail
+	Log     *slog.Logger
+	Now     func() time.Time
 
 	tpl      *template.Template
 	sessions *sessionStore
@@ -100,6 +102,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /mail/box/delete", s.need(stageAuth, s.mailBoxDelete))
 	mux.HandleFunc("POST /mail/alias/set", s.need(stageAuth, s.mailAliasSet))
 	mux.HandleFunc("POST /mail/alias/delete", s.need(stageAuth, s.mailAliasDelete))
+	mux.HandleFunc("POST /mail/webmail/install", s.need(stageAuth, s.webmailInstall))
 	mux.HandleFunc("GET /{$}", s.need(stageAuth, s.dashboard))
 	mux.HandleFunc("GET /healthz", s.healthz)
 	return securityHeaders(s.checkOrigin(mux))

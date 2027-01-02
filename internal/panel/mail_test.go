@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/jbkunama1/hAI.SERV/internal/mail"
+	"github.com/jbkunama1/hAI.SERV/internal/webmail"
 )
 
 type fakeMail struct{ s mail.State }
@@ -89,5 +90,35 @@ func TestMailPage(t *testing.T) {
 	}
 	if code, _, _ := e.post("/mail/box/add", url.Values{"local": {"x"}, "domain": {"example.de"}}); code == 200 && len(f.s.Mailboxes) > 0 {
 		t.Fatal("ohne CSRF angelegt")
+	}
+}
+
+type fakeWebmail struct{ on bool }
+
+func (f *fakeWebmail) Status(context.Context) (webmail.Status, error) {
+	if !f.on {
+		return webmail.Status{}, nil
+	}
+	return webmail.Status{Installed: true, Version: "3.3.3", URL: "https://server.example.de/"}, nil
+}
+func (f *fakeWebmail) Install(ctx context.Context) (webmail.Status, error) {
+	f.on = true
+	return f.Status(ctx)
+}
+
+func TestWebmailInstall(t *testing.T) {
+	e := setup(t)
+	e.panel.Mail = &fakeMail{s: mail.State{Domains: map[string]mail.Domain{}, Mailboxes: map[string]mail.Mailbox{}, Aliases: map[string]mail.Alias{}}}
+	f := &fakeWebmail{}
+	e.panel.Webmail = f
+	e.panel.Config.Components = []string{"web", "mail"}
+	login(t, e)
+	_, _, body := e.get("/mail")
+	if !strings.Contains(body, "SnappyMail installieren") {
+		t.Fatal("Installieren-Knopf fehlt")
+	}
+	code, _, body := e.post("/mail/webmail/install", url.Values{"csrf": {csrf(t, body)}})
+	if code != 200 || !f.on || !strings.Contains(body, `href="https://server.example.de/"`) {
+		t.Fatalf("Installation: %d", code)
 	}
 }

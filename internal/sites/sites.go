@@ -618,3 +618,9 @@ func (m *Manager) ReloadNginx(ctx context.Context) error {
 	}
 	return m.reload(ctx, "nginx", "")
 }
+
+// Activate prüft nginx (und bei withPool PHP-FPM) und lädt beides neu. Andere
+// Module wie das Webmail nutzen das für ihre eigenen Dateien.
+func (m *Manager) Activate(ctx context.Context, php string, withPool bool) error {
+	return m.activate(ctx, php, withPool)
+}

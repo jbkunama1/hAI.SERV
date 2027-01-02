@@ -27,6 +27,7 @@ import (
 	"github.com/jbkunama1/hAI.SERV/internal/sites"
 	"github.com/jbkunama1/hAI.SERV/internal/ssl"
 	"github.com/jbkunama1/hAI.SERV/internal/version"
+	"github.com/jbkunama1/hAI.SERV/internal/webmail"
 )
 
 const defaultSocket = "/run/hserv/agent.sock"
@@ -106,6 +107,7 @@ func serve(args []string) {
 	mm := &mail.Manager{StatePath: "/var/lib/hserv/mail.json", ConfigPath: *cfgFile, Sites: sm, Run: packages.ExecRunner}
 	sm.InUse = mm.InUse
 	mail.Register(s, mm)
+	webmail.Register(s, &webmail.Manager{ConfigPath: *cfgFile, Sites: sm, Run: packages.ExecRunner})
 	s.MustRegisterRoot("packages.install", func(ctx context.Context, p map[string]string) (map[string]string, error) {
 		comps, err := packages.Parse(p["components"])
 		if err != nil {

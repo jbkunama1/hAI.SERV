@@ -214,6 +214,26 @@ jobs:
             MPW2=$(su -s /bin/sh hserv -c "hserv mail box passwd info@example.de" | sed -n "s/.*: //p")
             curl -fsS -k --max-time 20 --user "info@example.de:$MPW2" "imaps://127.0.0.1/INBOX" -X "SEARCH ALL" | grep -q "SEARCH 1"
             if curl -fsS -k --max-time 20 --user "info@example.de:$MPW" "imaps://127.0.0.1/INBOX" -X "SEARCH ALL" 2>/dev/null; then echo "FEHLER: altes Mail-Passwort gilt noch"; exit 1; fi
+            echo "--- Webmail"
+            timeout 300 su -s /bin/sh hserv -c "hserv webmail install"
+            hserv webmail status | grep -q SnappyMail
+            test "$(stat -c %U /var/lib/hserv-webmail/_data_/_default_/domains/default.json)" = hserv-webmail
+            test "$(stat -c %U /usr/share/hserv-webmail/3.3.3/index.php)" = root
+            WM="curl -sSk --max-time 30 --resolve server.example.de:443:127.0.0.1 -b /tmp/wmj -c /tmp/wmj"
+            $WM -o /tmp/wm.html https://server.example.de/
+            grep -qi snappymail /tmp/wm.html
+            test "$($WM -o /dev/null -w "%{http_code}" https://server.example.de/data/VERSION)" = 403
+            test "$($WM -o /dev/null -w "%{http_code}" https://server.example.de/snappymail/v/3.3.3/app/index.php)" = 403
+            test "$(curl -s -o /dev/null -w "%{http_code}" -H "Host: server.example.de" http://127.0.0.1/)" = 301
+            TOK=$(awk "/smtoken/ {print \$7}" /tmp/wmj)
+            echo "Token: ${#TOK} Zeichen"
+            R=$($WM -g --data-urlencode "Action=Login" --data-urlencode "Email=info@example.de" --data-urlencode "Password=$MPW2" --data-urlencode "XToken=$TOK" "https://server.example.de/?/Json/&q[]=/0/")
+            echo "$R" | head -c 300; echo
+            echo "$R" | grep -q "\"Result\":true"
+            R=$($WM -g --data-urlencode "Action=Login" --data-urlencode "Email=info@example.de" --data-urlencode "Password=falsch-falsch-1" --data-urlencode "XToken=$TOK" "https://server.example.de/?/Json/&q[]=/0/")
+            if echo "$R" | grep -q "\"Result\":true"; then echo "FEHLER: Webmail mit falschem Passwort"; exit 1; fi
+            su -s /bin/sh hserv -c "hserv webmail remove"
+            if curl -sk --max-time 10 --resolve server.example.de:443:127.0.0.1 https://server.example.de/ 2>/dev/null | grep -qi snappymail; then echo "FEHLER: Webmail noch aktiv"; exit 1; fi
             if su -s /bin/sh hserv -c "hserv mail disable example.de" 2>/dev/null; then echo "FEHLER: Maildomain mit Postfach ausgeschaltet"; exit 1; fi
             if su -s /bin/sh hserv -c "hserv domain delete example.de --cascade" 2>/dev/null; then echo "FEHLER: Domain mit Mail gelöscht"; exit 1; fi
             su -s /bin/sh hserv -c "hserv mail alias delete kontakt@example.de"

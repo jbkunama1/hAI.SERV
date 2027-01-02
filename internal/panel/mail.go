@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/jbkunama1/hAI.SERV/internal/mail"
+	"github.com/jbkunama1/hAI.SERV/internal/webmail"
 )
 
 // Mail ist die Mail-Verwaltung (in Produktion mail.Client).
@@ -70,9 +71,13 @@ func (s *Server) mailPage(w http.ResponseWriter, r *http.Request, ss *session, c
 			}
 		}
 	}
+	var wm webmail.Status
+	if s.Webmail != nil && installed {
+		wm, _ = s.Webmail.Status(r.Context())
+	}
 	s.render(w, "mail.html", code, page{Title: "E-Mail", CSRF: ss.CSRF, Error: errMsg,
 		Data: map[string]any{"Installed": installed, "Domains": doms, "Boxes": boxes, "Aliases": aliases,
-			"Free": free, "Msg": msg, "Secret": secret}})
+			"Free": free, "Webmail": wm, "HasWebmail": s.Webmail != nil, "Msg": msg, "Secret": secret}})
 }
 
 func sortedNames[V any](m map[string]V) []string {
@@ -185,5 +190,18 @@ func (s *Server) mailAliasDelete(w http.ResponseWriter, r *http.Request, ss *ses
 	src := r.PostFormValue("source")
 	s.mailDo(w, r, ss, "alias delete "+src, func() (string, map[string]string, error) {
 		return "Weiterleitung " + src + " gelöscht.", nil, s.Mail.DeleteAlias(r.Context(), src)
+	})
+}
+
+// Webmail ist die Webmail-Verwaltung (in Produktion webmail.Client).
+type Webmail interface {
+	Status(ctx context.Context) (webmail.Status, error)
+	Install(ctx context.Context) (webmail.Status, error)
+}
+
+func (s *Server) webmailInstall(w http.ResponseWriter, r *http.Request, ss *session) {
+	s.mailDo(w, r, ss, "webmail install", func() (string, map[string]string, error) {
+		st, err := s.Webmail.Install(r.Context())
+		return "Webmail installiert: " + st.URL, nil, err
 	})
 }

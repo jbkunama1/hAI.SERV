@@ -11,6 +11,10 @@
 {{if not (index .Data "Installed")}}
 <p class="hint">Der Mailserver ist nicht installiert. Mit <code>sudo hserv setup --force</code> die Komponente „mail“ wählen.</p>
 {{else}}
+{{if index .Data "HasWebmail"}}{{with index .Data "Webmail"}}
+{{if .Installed}}<p class="ok">🌍 Webmail (SnappyMail {{.Version}}): <a href="{{.URL}}" target="_blank" rel="noopener">{{.URL}}</a> – Anmeldung mit E-Mail-Adresse und Postfach-Passwort.</p>
+{{else}}<form method="post" action="/mail/webmail/install" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}"><span class="hint">Webmail ist noch nicht installiert.</span> <button type="submit">🌍 SnappyMail installieren</button></form>{{end}}
+{{end}}{{end}}
 <h2>🌐 Maildomains</h2>
 {{range index .Data "Domains"}}
 <details class="card"><summary><strong>{{.Name}}</strong> – DNS-Einträge anzeigen</summary>
