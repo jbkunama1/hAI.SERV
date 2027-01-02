@@ -190,6 +190,7 @@ Erreichbar unter `https://<hostname>/` (Zertifikat des Panels bzw. selbstsignier
 | 5 | Datenbanken | ✅ |
 | 6 | Mailserver (Postfix, Dovecot, Rspamd, DKIM) | ✅ |
 | 6a | Webmail SnappyMail | ✅ |
+| 6b | Umzug von Plesk ([Plan](docs/IMPORT-PLESK.md)) | 📝 geplant |
 | 7 | Backups, Monitoring, Updates | ⏳ |
 | 8 | DNS-Dienst frei wählbar, eigener Nameserver | ⏳ |
 | 9 | Rollen & Sync zwischen Instanzen | 💡 |
