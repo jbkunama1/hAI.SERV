@@ -838,3 +838,33 @@ func (m *Manager) InUse(name string) error {
 	}
 	return nil
 }
+
+// RefreshTLS übernimmt ein neues Panel-Zertifikat für Postfix und Dovecot und
+// lädt beide neu. Ohne eingerichtete Maildomain passiert nichts.
+func (m *Manager) RefreshTLS(ctx context.Context) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, err := m.load()
+	if err != nil || len(s.Domains) == 0 {
+		return err
+	}
+	host, err := m.hostname()
+	if err != nil {
+		return err
+	}
+	if _, _, err := m.ensureTLS(host); err != nil {
+		return err
+	}
+	if m.systemd() {
+		for _, svc := range []string{"postfix", "dovecot"} {
+			if err := m.cmd(ctx, "systemctl", "reload-or-restart", svc); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := m.cmd(ctx, "postfix", "reload"); err != nil {
+		return err
+	}
+	return m.cmd(ctx, "doveadm", "reload")
+}

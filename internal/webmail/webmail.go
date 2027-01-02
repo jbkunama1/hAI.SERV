@@ -48,6 +48,7 @@ var (
 	ErrChecksum   = errors.New("Prüfsumme des SnappyMail-Pakets stimmt nicht")
 	ErrHostIsSite = errors.New("der Hostname ist schon als Domain angelegt – Webmail braucht ihn für sich")
 	ErrNotInst    = errors.New("Webmail ist nicht installiert")
+	ErrNoMailTLS  = errors.New("zuerst Mail für mindestens eine Domain einschalten (hserv mail enable DOMAIN)")
 )
 
 // Status beschreibt die Installation.
@@ -201,6 +202,9 @@ func (m *Manager) Install(ctx context.Context) (Status, error) {
 		if _, err := m.Sites.Get(c.Hostname); err == nil {
 			return Status{}, ErrHostIsSite
 		}
+	}
+	if _, err := os.Stat(m.p("/etc/hserv/mail/tls.crt")); err != nil {
+		return Status{}, ErrNoMailTLS
 	}
 	php, err := m.Sites.PHPVersion()
 	if err != nil {

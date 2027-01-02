@@ -234,6 +234,15 @@ jobs:
             echo "$R" | grep -q "\"Auth\":true"
             R=$($WM -g --data-urlencode "Action=Login" --data-urlencode "Email=info@example.de" --data-urlencode "Password=falsch-falsch-1" --data-urlencode "XToken=$TOK" "https://server.example.de/?/Json/&q[]=/0/")
             if echo "$R" | grep -q "\"Auth\":true"; then echo "FEHLER: Webmail mit falschem Passwort"; exit 1; fi
+            echo "--- Zertifikat erneuern"
+            cmp /etc/hserv/tls/acme.crt /etc/hserv/mail/tls.crt
+            OLD=$(sha256sum /etc/hserv/mail/tls.crt | cut -d" " -f1)
+            su -s /bin/sh hserv -c "hserv ssl panel"
+            cmp /etc/hserv/tls/acme.crt /etc/hserv/mail/tls.crt
+            test "$(sha256sum /etc/hserv/mail/tls.crt | cut -d" " -f1)" != "$OLD"
+            NEWSER=$(openssl x509 -noout -serial -in /etc/hserv/tls/acme.crt)
+            for i in $(seq 1 50); do S=$(echo | openssl s_client -connect 127.0.0.1:993 -servername server.example.de 2>/dev/null | openssl x509 -noout -serial 2>/dev/null || true); [ "$S" = "$NEWSER" ] && break; sleep 0.2; done
+            test "$S" = "$NEWSER"
             su -s /bin/sh hserv -c "hserv webmail remove"
             test -e /etc/nginx/sites-enabled/hserv-panel-acme.conf
             if curl -sk --max-time 10 --resolve server.example.de:443:127.0.0.1 https://server.example.de/ 2>/dev/null | grep -qi snappymail; then echo "FEHLER: Webmail noch aktiv"; exit 1; fi

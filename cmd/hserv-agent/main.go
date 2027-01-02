@@ -105,6 +105,7 @@ func serve(args []string) {
 	ssl.Register(s, sslSvc)
 	dbs.Register(s, &dbs.Manager{StatePath: "/var/lib/hserv/databases.json", Run: packages.ExecRunner})
 	mm := &mail.Manager{StatePath: "/var/lib/hserv/mail.json", ConfigPath: *cfgFile, Sites: sm, Run: packages.ExecRunner}
+	sslSvc.OnPanelCert = mm.RefreshTLS
 	sm.InUse = mm.InUse
 	mail.Register(s, mm)
 	webmail.Register(s, &webmail.Manager{ConfigPath: *cfgFile, Sites: sm, Run: packages.ExecRunner})

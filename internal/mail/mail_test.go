@@ -200,3 +200,21 @@ func TestInUse(t *testing.T) {
 		t.Fatal("InUse falsch")
 	}
 }
+
+func TestRefreshTLS(t *testing.T) {
+	m, f := newM(t)
+	os.WriteFile(m.p("/cfg.json"), []byte(`{"hostname":"panel.a.de"}`), 0o600)
+	m.ConfigPath = "/cfg.json"
+	os.MkdirAll(m.p("/etc/hserv/tls"), 0o755)
+	os.WriteFile(m.p("/etc/hserv/tls/acme.crt"), []byte("NEU-CRT"), 0o644)
+	os.WriteFile(m.p("/etc/hserv/tls/acme.key"), []byte("NEU-KEY"), 0o600)
+	if err := m.RefreshTLS(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, m, MailTLSDir+"/tls.crt") != "NEU-CRT" {
+		t.Fatal("Zertifikat nicht übernommen")
+	}
+	if !strings.Contains(strings.Join(f.calls, "\n"), "postfix reload") {
+		t.Fatal("Postfix nicht neu geladen")
+	}
+}

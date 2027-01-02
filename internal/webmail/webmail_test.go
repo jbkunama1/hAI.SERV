@@ -42,6 +42,8 @@ func newM(t *testing.T, pkg []byte, components string) (*Manager, *[]string) {
 	}
 	os.MkdirAll(root+"/run/php", 0o755)
 	os.WriteFile(root+"/run/php/php8.2-fpm.pid", []byte("4242\n"), 0o644)
+	os.MkdirAll(root+"/etc/hserv/mail", 0o700)
+	os.WriteFile(root+"/etc/hserv/mail/tls.crt", []byte("x"), 0o644)
 	os.WriteFile(root+"/etc/hserv/hserv.json", []byte(`{"hostname":"server.example.de","components":[`+components+`]}`), 0o600)
 	sum := sha256.Sum256(pkg)
 	m := &Manager{Root: root, ConfigPath: "/etc/hserv/hserv.json", Run: run,

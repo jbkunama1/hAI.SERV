@@ -51,6 +51,8 @@ type Service struct {
 	Issue func(ctx context.Context, names []string) (certPEM, keyPEM []byte, notAfter time.Time, err error)
 	// Reload lädt nginx neu (nur für das Panel-ACME-Snippet nötig).
 	Reload func(ctx context.Context) error
+	// OnPanelCert wird nach jedem neuen Panel-Zertifikat aufgerufen (z. B. Mail-TLS aktualisieren).
+	OnPanelCert func(ctx context.Context) error
 
 	mu sync.Mutex
 }
@@ -330,6 +332,16 @@ func (s *Service) IssuePanel(ctx context.Context, gid int) (time.Time, error) {
 		return time.Time{}, err
 	}
 	s.Log.Info("Panel-Zertifikat installiert", "hostname", c.Hostname, "gueltig_bis", end)
+	if s.OnPanelCert != nil {
+		if err := s.OnPanelCert(ctx); err != nil {
+			s.Log.Error("Zertifikat für Mail/Webmail nicht aktualisiert", "err", err)
+		}
+	}
+	if _, err := os.Lstat(s.p(WebmailVhost)); err == nil && s.Reload != nil {
+		if err := s.Reload(ctx); err != nil {
+			s.Log.Error("nginx-Neuladen für Webmail fehlgeschlagen", "err", err)
+		}
+	}
 	return end, nil
 }
 
