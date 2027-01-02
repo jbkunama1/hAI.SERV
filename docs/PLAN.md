@@ -100,3 +100,9 @@ Test-Umgebung: CI startet Debian-12- und Ubuntu-24.04-Container bzw. VMs für In
 7. Webmail: SnappyMail statt Roundcube (keine Datenbank, klein, PGP und Sieve eingebaut). Kandidat für später: Golub (Go, ohne PHP).
 8. Domains mit eingeschalteter Mail lassen sich nicht löschen; erst Postfächer löschen und Mail ausschalten.
 
+## 10. Sprint 6a (02.01.2027)
+
+9. Webmail SnappyMail 3.3.3, fest mit SHA256 hinterlegt, unter https://<hostname>/. Der Webmail-vhost übernimmt Port 80 des Hostnamens inklusive ACME-Prüfung.
+10. Mail und Webmail nutzen das Panel-Zertifikat; nach jeder Erneuerung wird es automatisch übernommen und Postfix, Dovecot und nginx werden neu geladen.
+11. Später: webmail.<domain> je Domain (braucht Zertifikat mit mehreren Namen).
+
