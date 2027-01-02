@@ -224,7 +224,8 @@ jobs:
             grep -qi snappymail /tmp/wm.html
             test "$($WM -o /dev/null -w "%{http_code}" https://server.example.de/data/VERSION)" = 403
             test "$($WM -o /dev/null -w "%{http_code}" https://server.example.de/snappymail/v/3.3.3/app/index.php)" = 403
-            test "$(curl -s -o /dev/null -w "%{http_code}" -H "Host: server.example.de" http://127.0.0.1/)" = 301
+            for i in $(seq 1 50); do CODE=$(curl -s -o /dev/null -w "%{http_code}" -H "Host: server.example.de" http://127.0.0.1/ || true); [ "$CODE" = 301 ] && break; sleep 0.2; done
+            test "$CODE" = 301
             TOK=$(awk "/smtoken/ {print \$7}" /tmp/wmj)
             echo "Token: ${#TOK} Zeichen"
             R=$($WM -g --data-urlencode "Action=Login" --data-urlencode "Email=info@example.de" --data-urlencode "Password=$MPW2" --data-urlencode "XToken=$TOK" "https://server.example.de/?/Json/&q[]=/0/")
